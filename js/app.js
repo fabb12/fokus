@@ -283,6 +283,19 @@
     if (!el.done.open) el.done.showModal();
   }
 
+  /** Dialog di conferma interno (al posto di window.confirm). Restituisce una Promise<boolean>. */
+  function askConfirm(title, text, okLabel = 'Conferma') {
+    const d = $('#confirmDialog');
+    $('#confirmTitle').textContent = title;
+    $('#confirmText').textContent = text;
+    $('#confirmOk').textContent = okLabel;
+    d.returnValue = '';
+    d.showModal();
+    return new Promise((resolve) => {
+      d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+    });
+  }
+
   function nudgeTask() {
     el.task.classList.remove('nudge');
     void el.task.offsetWidth; // riavvia l'animazione
@@ -508,10 +521,13 @@
     $('#skipBtn').addEventListener('click', skip);
     $('#zenBtn').addEventListener('click', () => setZen(!el.body.classList.contains('zen')));
 
-    $$('.mode-tab').forEach((tab) => tab.addEventListener('click', () => {
+    $$('.mode-tab').forEach((tab) => tab.addEventListener('click', async () => {
       const target = tab.dataset.mode;
       if (target === mode) return;
-      if (timer.started && timer.remaining > 0 && !confirm('Interrompere la fase in corso?')) return;
+      if (timer.started && timer.remaining > 0) {
+        const ok = await askConfirm('Interrompere la fase?', 'Il tempo trascorso andrà perso e non conterà nelle statistiche.', 'Interrompi');
+        if (!ok) return;
+      }
       setMode(target);
     }));
 
@@ -519,15 +535,16 @@
 
     $('#settingsBtn').addEventListener('click', () => { fillSettings(); el.settings.showModal(); });
     $('#statsBtn').addEventListener('click', () => { renderStats(); el.stats.showModal(); });
-    $('#resetStats').addEventListener('click', () => {
-      if (!confirm('Vuoi davvero cancellare tutte le statistiche?')) return;
-      state.stats = {};
-      F.store.save(state);
+    $('#resetStats').addEventListener('click', async () => {
+      el.stats.close();
+      const ok = await askConfirm('Azzerare le statistiche?', 'Tutte le sessioni registrate verranno cancellate. Non si può annullare.', 'Azzera');
+      if (ok) { state.stats = {}; F.store.save(state); }
       renderStats();
+      el.stats.showModal();
     });
 
     // Clic sullo sfondo scuro chiude i dialog
-    [el.settings, el.stats, el.done].forEach((d) => d.addEventListener('click', (e) => {
+    [el.settings, el.stats, el.done, $('#confirmDialog')].forEach((d) => d.addEventListener('click', (e) => {
       if (e.target === d) d.close();
     }));
 

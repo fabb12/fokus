@@ -216,6 +216,18 @@
     </form>
   </dialog>
 
+  <!-- ============ Dialog: conferma ============ -->
+  <dialog id="confirmDialog" class="confirm">
+    <form method="dialog" class="dialog-body center">
+      <h2 id="confirmTitle">Sei sicuro?</h2>
+      <p id="confirmText"></p>
+      <div class="confirm-actions">
+        <button value="cancel" class="chip">Annulla</button>
+        <button value="ok" id="confirmOk" class="ctrl ctrl-main small">Conferma</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Script classici (funzionano anche aprendo il file con doppio clic) -->

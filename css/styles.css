@@ -341,6 +341,13 @@ dialog h2 { margin: 0; font: 700 22px var(--display); letter-spacing: -.02em; }
 #doneText { margin: 10px auto 22px; max-width: 340px; color: var(--muted); line-height: 1.6; }
 .done-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
+/* Conferma */
+dialog.confirm { width: min(92vw, 380px); }
+#confirmText { margin: 10px 0 22px; color: var(--muted); line-height: 1.55; }
+.confirm-actions { display: flex; justify-content: center; align-items: center; gap: 12px; }
+.confirm-actions .chip { padding: 12px 20px; font-size: 15px; }
+.ctrl-main.small { min-width: 0; height: 48px; padding: 0 24px; font-size: 16px; }
+
 /* Statistiche */
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
 .stat { padding: 16px 10px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-align: center; }
