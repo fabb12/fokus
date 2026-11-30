@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fokus — timer per la concentrazione</title>
+  <meta name="description" content="Fokus: un timer in stile Pomodoro per concentrarti su una sola attività alla volta, con pause pianificate.">
+  <meta name="theme-color" content="#07070d">
+
+  <link id="favicon" rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-mode="focus">
+
+  <!-- Sfondo animato -->
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- Barra di avanzamento sempre visibile in cima -->
+  <div class="top-progress" aria-hidden="true"><div id="topProgress"></div></div>
+
+  <header class="header">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="3.5"/>
+        <path d="M16 4a12 12 0 1 1-11.4 8.3" fill="none" stroke="url(#brandGrad)" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="3.5" fill="url(#brandGrad)"/>
+        <defs>
+          <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" class="stop-a"/><stop offset="1" class="stop-b"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <span>Fokus</span>
+    </div>
+
+    <div class="header-actions">
+      <button id="statsBtn" class="icon-btn" aria-label="Statistiche" title="Statistiche">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      </button>
+      <button id="zenBtn" class="icon-btn" aria-label="Modalità zen (Z)" title="Modalità zen (Z)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+      <button id="settingsBtn" class="icon-btn" aria-label="Impostazioni" title="Impostazioni">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="app">
+    <nav class="modes" role="tablist" aria-label="Modalità">
+      <span class="mode-indicator" aria-hidden="true"></span>
+      <button class="mode-tab" role="tab" data-mode="focus" aria-selected="true">Focus</button>
+      <button class="mode-tab" role="tab" data-mode="short" aria-selected="false">Pausa breve</button>
+      <button class="mode-tab" role="tab" data-mode="long" aria-selected="false">Pausa lunga</button>
+    </nav>
+
+    <section class="task">
+      <label for="taskInput" class="task-label">Su cosa ti concentri adesso?</label>
+      <input id="taskInput" class="task-input" type="text" maxlength="80" autocomplete="off"
+             placeholder="Una sola attività, es. «Scrivere l’introduzione»">
+    </section>
+
+    <section class="timer" aria-label="Timer">
+      <div class="dial">
+        <svg class="ring" viewBox="0 0 340 340" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" class="stop-a"/><stop offset="1" class="stop-b"/>
+            </linearGradient>
+          </defs>
+          <g id="ticks"></g>
+          <circle class="ring-track" cx="170" cy="170" r="140"/>
+          <circle id="ringProgress" class="ring-progress" cx="170" cy="170" r="140"/>
+          <circle id="ringKnob" class="ring-knob" cx="170" cy="30" r="7"/>
+        </svg>
+
+        <!-- Guida al respiro, visibile solo durante le pause -->
+        <div class="breath" aria-hidden="true"></div>
+
+        <div class="dial-center">
+          <div id="modeLabel" class="mode-label">Focus</div>
+          <div id="time" class="time" role="timer" aria-live="off">25:00</div>
+          <div id="endsAt" class="ends-at">25 minuti</div>
+          <div class="breath-label" aria-hidden="true"><span class="in">Inspira</span><span class="out">Espira</span></div>
+        </div>
+      </div>
+
+      <div class="rounds" id="rounds" aria-live="polite"></div>
+    </section>
+
+    <section class="controls">
+      <button id="resetBtn" class="ctrl ctrl-ghost" aria-label="Ricomincia (R)" title="Ricomincia (R)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+
+      <button id="startBtn" class="ctrl ctrl-main" aria-label="Avvia o metti in pausa (Spazio)">
+        <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>
+        <span id="startLabel">Inizia</span>
+      </button>
+
+      <button id="skipBtn" class="ctrl ctrl-ghost" aria-label="Passa alla fase successiva (S)" title="Passa alla fase successiva (S)">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.5v13a1 1 0 0 0 1.55.83L15 13.5v5a1 1 0 0 0 2 0v-13a1 1 0 0 0-2 0v5L6.55 4.67A1 1 0 0 0 5 5.5z"/></svg>
+      </button>
+    </section>
+
+    <p id="tip" class="tip"></p>
+  </main>
+
+  <footer class="footer">
+    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen</span>
+  </footer>
+
+  <!-- ============ Dialog: fine fase ============ -->
+  <dialog id="doneDialog" class="done">
+    <div class="dialog-body center">
+      <div class="done-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+      </div>
+      <h2 id="doneTitle">Sessione completata!</h2>
+      <p id="doneText"></p>
+      <div class="done-actions">
+        <button id="donePrimary" class="ctrl ctrl-main">Inizia la pausa</button>
+        <button id="doneSecondary" class="link-btn">Salta la pausa</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ============ Dialog: impostazioni ============ -->
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <form method="dialog" class="dialog-body">
+      <header class="dialog-head">
+        <h2 id="settingsTitle">Impostazioni</h2>
+        <button class="icon-btn" value="close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <h3 class="section-title">Ritmo di lavoro</h3>
+      <div class="presets" id="presets"></div>
+      <p class="hint" id="presetHint"></p>
+
+      <div class="fields">
+        <label class="field"><span>Focus</span>
+          <span class="num"><input type="number" id="setFocus" data-key="focus" min="1" max="180" inputmode="numeric"><em>min</em></span></label>
+        <label class="field"><span>Pausa breve</span>
+          <span class="num"><input type="number" id="setShort" data-key="short" min="1" max="60" inputmode="numeric"><em>min</em></span></label>
+        <label class="field"><span>Pausa lunga</span>
+          <span class="num"><input type="number" id="setLong" data-key="long" min="1" max="90" inputmode="numeric"><em>min</em></span></label>
+        <label class="field"><span>Pausa lunga ogni</span>
+          <span class="num"><input type="number" id="setRounds" data-key="rounds" min="1" max="8" inputmode="numeric"><em>sessioni</em></span></label>
+      </div>
+
+      <h3 class="section-title">Comportamento</h3>
+      <label class="switch-row">
+        <span><strong>Avvia le pause in automatico</strong><small>Finito il focus, la pausa parte da sola.</small></span>
+        <input type="checkbox" data-key="autoBreak"><i class="switch"></i>
+      </label>
+      <label class="switch-row">
+        <span><strong>Avvia il focus in automatico</strong><small>Finita la pausa, si riparte subito.</small></span>
+        <input type="checkbox" data-key="autoFocus"><i class="switch"></i>
+      </label>
+      <label class="switch-row">
+        <span><strong>Suoni</strong><small>Un segnale morbido a fine fase.</small></span>
+        <input type="checkbox" data-key="sound"><i class="switch"></i>
+      </label>
+      <div class="range-row">
+        <span>Volume</span>
+        <input type="range" data-key="volume" min="0" max="1" step="0.05" aria-label="Volume">
+        <button type="button" id="testSound" class="chip">Prova</button>
+      </div>
+      <label class="switch-row">
+        <span><strong>Notifiche</strong><small>Ti avvisa anche se sei su un’altra scheda.</small></span>
+        <input type="checkbox" data-key="notify"><i class="switch"></i>
+      </label>
+
+      <details class="science">
+        <summary>Perché queste durate?</summary>
+        <p>Il metodo Pomodoro, ideato da Francesco Cirillo alla fine degli anni ’80, alterna 25 minuti di lavoro a 5 di pausa, con una pausa più lunga ogni 4 sessioni.</p>
+        <p>Le ricerche sull’attenzione sostenuta indicano che la vigilanza tende a calare dopo 20–45 minuti di compito continuo, e che pause brevi e regolari aiutano a recuperarla. Per lavori complessi o creativi, blocchi più lunghi (50/10) lasciano il tempo di entrare “in flow”; il ritmo da 90 minuti si ispira ai cicli ultradiani ed è adatto a chi è già allenato.</p>
+        <p><strong>Consiglio:</strong> parti dal Classico e allunga solo se arrivi a fine sessione ancora lucido. Durante la pausa alzati, bevi e guarda lontano: niente schermi.</p>
+      </details>
+    </form>
+  </dialog>
+
+  <!-- ============ Dialog: statistiche ============ -->
+  <dialog id="statsDialog" aria-labelledby="statsTitle">
+    <form method="dialog" class="dialog-body">
+      <header class="dialog-head">
+        <h2 id="statsTitle">I tuoi progressi</h2>
+        <button class="icon-btn" value="close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="stat-grid">
+        <div class="stat"><b id="statSessions">0</b><span>sessioni oggi</span></div>
+        <div class="stat"><b id="statMinutes">0</b><span>minuti di focus</span></div>
+        <div class="stat"><b id="statStreak">0</b><span>giorni di fila</span></div>
+      </div>
+
+      <h3 class="section-title">Ultimi 7 giorni</h3>
+      <div class="week" id="week"></div>
+
+      <h3 class="section-title">Oggi ti sei concentrato su</h3>
+      <ul class="task-list" id="taskList"></ul>
+
+      <button type="button" id="resetStats" class="link-btn danger">Azzera statistiche</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Script classici (funzionano anche aprendo il file con doppio clic) -->
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

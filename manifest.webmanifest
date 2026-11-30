@@ -1,0 +1,13 @@
+{
+  "name": "Fokus — timer per la concentrazione",
+  "short_name": "Fokus",
+  "description": "Un timer in stile Pomodoro per concentrarti su una sola attività alla volta.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#07070d",
+  "theme_color": "#07070d",
+  "lang": "it",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
