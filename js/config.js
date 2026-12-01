@@ -43,6 +43,7 @@ window.Fokus = window.Fokus || {};
     ambient: 'off',      // off | brown | rain | water
     ambientVolume: 0.5,
     ambientAlways: false, // suono d'ambiente anche durante le pause
+    dialStyle: 'classic', // minimal | classic | segments | orbit | liquid | bloom
   };
 
   /** Fasce orarie usate per calibrare il ritmo. */

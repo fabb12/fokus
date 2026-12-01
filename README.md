@@ -18,6 +18,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   | Flow 90 | 90 min | 20 min | 30 min | 2 sessioni |
   Oppure durate personalizzate.
 - **Respiro guidato** durante le pause (4 s inspira, 4 s espira) e suggerimenti per staccare davvero.
+- **6 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo).
 - **Modalità zen** a schermo intero: restano solo il tempo e l’attività.
 - **Suoni morbidi** generati con la Web Audio API (nessun file audio) e **notifiche** del browser quando sei su un’altra scheda.
 - **Statistiche**: sessioni e minuti di oggi, giorni consecutivi, grafico degli ultimi 7 giorni, tempo per attività.
@@ -62,6 +63,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 | `Z` | Modalità zen (Esc per uscire) |
 | `D` | Annota una distrazione |
 | `A` | Suoni d’ambiente |
+| `V` | Cambia stile del timer |
 | `1` `2` `3` | Focus / Pausa breve / Pausa lunga |
 
 ## Perché HTML, CSS e JavaScript “puri”
@@ -85,6 +87,7 @@ fokus/
 │   ├── together.js       # sessioni condivise via link
 │   ├── github.js         # sincronizzazione con un repository GitHub
 │   ├── panels.js         # viste di statistiche, storico e ritmo
+│   ├── dials.js          # stili grafici del quadrante
 │   └── app.js            # interfaccia e logica delle fasi
 ├── assets/
 │   └── icon.svg          # icona dell’app
