@@ -1,6 +1,7 @@
 /**
  * Fokus — logica dell'interfaccia: collega timer, quadrante, ciclo di sessioni,
- * dialog, scorciatoie da tastiera, notifiche e statistiche.
+ * storico, distrazioni, revisione di fine sessione, pausa attiva, suoni
+ * d'ambiente, sessioni condivise, backup e sincronizzazione con GitHub.
  */
 (function (F) {
   'use strict';
@@ -9,6 +10,8 @@
   const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
   const pad = (n) => String(n).padStart(2, '0');
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const esc = (s) => F.panels.escapeHtml(s);
+  const min = (n) => `${n} ${n === 1 ? 'minuto' : 'minuti'}`;
 
   const RADIUS = 140;
   const CIRC = 2 * Math.PI * RADIUS;
@@ -31,22 +34,67 @@
     start: $('#startBtn'),
     startLabel: $('#startLabel'),
     task: $('#taskInput'),
+    intent: $('#intentInput'),
+    resume: $('#resume'),
+    resumeText: $('#resumeText'),
+    goal: $('#goal'),
+    goalBar: $('#goalBar'),
+    goalText: $('#goalText'),
+    distractCount: $('#distractCount'),
+    routine: $('#routine'),
+    routineList: $('#routineList'),
+    routineSub: $('#routineSub'),
+    inbox: $('#inbox'),
+    inboxList: $('#inboxList'),
+    inboxCount: $('#inboxCount'),
     tip: $('#tip'),
     favicon: $('#favicon'),
     toast: $('#toast'),
+    review: $('#review'),
+    note: $('#noteInput'),
     done: $('#doneDialog'),
     settings: $('#settingsDialog'),
     stats: $('#statsDialog'),
+    distract: $('#distractDialog'),
+    ambient: $('#ambientDialog'),
+    together: $('#togetherDialog'),
   };
 
   let mode = 'focus';
   let lastSecond = -1;
   let litTicks = -1;
-  let tickEls = [];
+  const tickEls = [];
   let wakeLock = null;
   let toastTimer = null;
+  let adaptiveFocus = null;   // durata calcolata dal ritmo adattivo
+  let routineSteps = [];
+  let reviewId = null;        // sessione in revisione nel dialog di fine focus
+  let reviewOutcome = null;
+  let ambientPreview = false; // la finestra dei suoni è aperta: si sente subito
+  let historyLimit = 60;
+  let syncTimer = null;
 
   const timer = new F.Timer({ onTick: render, onComplete: complete });
+
+  /* =====================================================================
+     Durate: impostazioni, ritmo adattivo o sessione condivisa
+     ===================================================================== */
+
+  function durations() {
+    if (state.together) return state.together;
+    const s = S();
+    if (s.adaptive && adaptiveFocus) {
+      return { focus: adaptiveFocus, short: Math.max(3, Math.round(adaptiveFocus / 5)), long: s.long, rounds: s.rounds };
+    }
+    return s;
+  }
+  const minutesFor = (m) => durations()[m];
+  const rounds = () => durations().rounds;
+
+  function refreshAdaptive() {
+    const r = S().adaptive ? F.insights.suggestionNow(state) : null;
+    adaptiveFocus = r ? r.suggest : null;
+  }
 
   /* =====================================================================
      Rendering del quadrante
@@ -95,6 +143,8 @@
 
     el.top.style.width = `${(1 - frac) * 100}%`;
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
+    // Negli ultimi 30 s di pausa ricompare la nota "riparti da".
+    el.body.classList.toggle('resume-soon', mode !== 'focus' && timer.running && remaining > 0 && remaining < 30000);
 
     const secs = Math.ceil(remaining / 1000);
     if (secs !== lastSecond) {
@@ -105,6 +155,7 @@
       document.title = `${icon}${txt} · ${F.MODES[mode].title} — Fokus`;
       updateEndsAt();
       drawFavicon(frac);
+      updateRoutine(remaining, duration);
     }
   }
 
@@ -115,7 +166,8 @@
     } else if (timer.started && timer.remaining > 0) {
       el.endsAt.textContent = 'In pausa';
     } else {
-      el.endsAt.textContent = `${Math.round(timer.duration / 60000)} minuti`;
+      const adaptive = mode === 'focus' && !state.together && S().adaptive && adaptiveFocus;
+      el.endsAt.textContent = `${min(Math.round(timer.duration / 60000))}${adaptive ? ' · su misura' : ''}`;
     }
   }
 
@@ -143,7 +195,7 @@
   }
 
   function renderRounds() {
-    const n = S().rounds;
+    const n = rounds();
     const cycle = Math.min(state.cycle, n);
     let html = '';
     for (let i = 0; i < n; i++) {
@@ -153,7 +205,31 @@
     const label = mode === 'focus'
       ? `Sessione ${Math.min(cycle + 1, n)} di ${n}`
       : `${cycle} di ${n} completate`;
-    el.rounds.innerHTML = `${html}<span class="rounds-label">${label}</span>`;
+    el.rounds.innerHTML = `${html}<span class="rounds-label">${state.together ? 'Insieme · ' : ''}${label}</span>`;
+  }
+
+  function renderGoal() {
+    const goal = S().dailyGoal;
+    el.goal.hidden = !goal;
+    if (!goal) return;
+    const n = F.store.day(state).sessions;
+    el.goalBar.style.width = `${Math.min(100, (n / goal) * 100)}%`;
+    el.goalText.textContent = n >= goal ? `Obiettivo di oggi raggiunto: ${n} di ${goal} ✓` : `Oggi ${n} di ${goal} sessioni`;
+    el.goal.classList.toggle('reached', n >= goal);
+  }
+
+  function renderResume() {
+    el.resume.hidden = !state.resume;
+    if (state.resume) {
+      el.resumeText.textContent = state.resume.text;
+      el.resume.title = state.resume.task ? `Nota lasciata su «${state.resume.task}»` : '';
+    }
+  }
+
+  function renderDistract() {
+    const n = (mode === 'focus' && state.current) ? state.current.distractions : 0;
+    el.distractCount.hidden = !n;
+    el.distractCount.textContent = n;
   }
 
   function updateControls() {
@@ -161,6 +237,8 @@
     el.startLabel.textContent = timer.running ? 'Pausa' : (timer.started && timer.remaining > 0 ? 'Riprendi' : 'Inizia');
     lastSecond = -1;
     render(timer.remaining, timer.duration);
+    renderInbox();
+    updateAmbient();
   }
 
   function setTip() {
@@ -169,32 +247,71 @@
   }
 
   /* =====================================================================
+     Pausa attiva
+     ===================================================================== */
+
+  const fmtDur = (s) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);
+
+  function buildRoutine() {
+    if (mode === 'focus') { routineSteps = []; el.routine.hidden = true; return; }
+    const sitting = F.insights.sittingMinutes(state);
+    routineSteps = F.insights.routine(minutesFor(mode), sitting, mode === 'long');
+    el.routineSub.textContent = sitting ? `dopo ${sitting} min di lavoro` : '';
+    el.routineList.innerHTML = routineSteps.map((s) => `<li><span>${esc(s.text)}</span><small>${fmtDur(s.s)}</small></li>`).join('');
+    el.routine.hidden = !routineSteps.length;
+  }
+
+  function updateRoutine(remaining, duration) {
+    if (!routineSteps.length) return;
+    const elapsed = (duration - remaining) / 1000;
+    let current = -1;
+    if (timer.started) routineSteps.forEach((s, i) => { if (elapsed >= s.from) current = i; });
+    $$('li', el.routineList).forEach((li, i) => {
+      li.classList.toggle('done', i < current);
+      li.classList.toggle('current', i === current && timer.running);
+    });
+  }
+
+  /* =====================================================================
      Flusso delle fasi
      ===================================================================== */
 
-  const minutesFor = (m) => S()[m];
-
-  function setMode(next, { autostart = false } = {}) {
+  /** Aggiorna l'interfaccia per una fase, senza toccare il timer. */
+  function applyMode(next) {
     mode = next;
     el.body.dataset.mode = next;
     $$('.mode-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.mode === next)));
     el.modeLabel.textContent = F.MODES[next].label;
     lastSecond = -1;
-    timer.set(minutesFor(next) * 60000);
     renderRounds();
     setTip();
+    buildRoutine();
+    renderDistract();
+  }
+
+  function setMode(next, { autostart = false } = {}) {
+    if (next === 'focus') refreshAdaptive();
+    applyMode(next);
+    timer.set(minutesFor(next) * 60000);
     if (autostart) start({ silent: true });
     else { updateControls(); releaseWakeLock(); persist(); }
   }
 
   function nextMode() {
     if (mode !== 'focus') return 'focus';
-    return state.cycle >= S().rounds ? 'long' : 'short';
+    return state.cycle >= rounds() ? 'long' : 'short';
+  }
+
+  function newSession(startAt = Date.now()) {
+    state.current = { id: F.store.uid(), start: startAt, pauses: 0, distractions: 0 };
   }
 
   function start({ silent = false } = {}) {
     if (timer.remaining <= 0) timer.set(timer.duration);
-    if (mode === 'focus' && !el.task.value.trim()) nudgeTask();
+    if (mode === 'focus') {
+      if (!el.task.value.trim()) nudgeTask();
+      if (!state.current) newSession();
+    }
     F.sound.unlock();
     timer.start();
     if (!silent) F.sound.play('start', S());
@@ -205,15 +322,27 @@
 
   function pause() {
     timer.pause();
+    if (mode === 'focus' && state.current) state.current.pauses += 1;
     F.sound.play('pause', S());
     updateControls();
     releaseWakeLock();
     persist();
   }
 
-  const toggle = () => (timer.running ? pause() : start());
+  function lockedTogether() {
+    if (!state.together) return false;
+    toast('Sessione condivisa: il ritmo è uguale per tutti. Esci da «Insieme» per gestirlo da solo.');
+    return true;
+  }
+
+  const toggle = () => {
+    if (lockedTogether()) return;
+    if (timer.running) pause(); else start();
+  };
 
   function reset() {
+    if (lockedTogether()) return;
+    abandonFocus();
     timer.set(minutesFor(mode) * 60000);
     updateControls();
     releaseWakeLock();
@@ -221,66 +350,156 @@
   }
 
   function skip() {
+    if (lockedTogether()) return;
     if (timer.running) timer.pause();
     const was = mode;
+    abandonFocus();
     const next = nextMode();
     if (was === 'long') state.cycle = 0;
     setMode(next);
-    toast(was === 'focus' ? 'Sessione saltata: non conta nelle statistiche.' : 'Pausa saltata. Si torna al lavoro!');
+    toast(was === 'focus' ? 'Sessione interrotta: resta nello storico, ma non conta nelle statistiche.' : 'Pausa saltata. Si torna al lavoro!');
+  }
+
+  /**
+   * Chiude la sessione di focus in corso e la salva nello storico.
+   * Le sessioni interrotte sotto il minuto non vengono registrate.
+   */
+  function finishFocus(completed) {
+    const now = Date.now();
+    const elapsed = timer.duration - timer.remaining;
+    const cur = state.current || { id: null, start: now - elapsed, pauses: 0, distractions: 0 };
+    state.current = null;
+    let actual;
+    if (state.together) actual = (now - cur.start) / 60000;
+    else actual = completed ? timer.duration / 60000 : elapsed / 60000;
+    actual = Math.round(actual);
+    if (actual < 1) { persist(); return null; }
+
+    if (completed) state.resume = null; // la nota precedente ha fatto il suo lavoro
+    const entry = F.store.record(state, {
+      id: cur.id,
+      start: cur.start,
+      end: now,
+      planned: Math.round(timer.duration / 60000),
+      actual,
+      task: el.task.value.trim() || 'Senza titolo',
+      intention: el.intent.value.trim(),
+      outcome: null,
+      note: '',
+      pauses: cur.pauses,
+      distractions: cur.distractions,
+      completed,
+    });
+    renderGoal();
+    renderResume();
+    return entry;
+  }
+
+  /** Se c'è un focus iniziato e non finito, lo registra come interrotto. */
+  function abandonFocus() {
+    if (mode === 'focus' && timer.started && timer.remaining > 0) finishFocus(false);
+    else if (mode === 'focus') state.current = null;
   }
 
   function complete() {
     const finished = mode;
-    const minutes = Math.round(timer.duration / 60000);
     const task = el.task.value.trim();
+    let entry = null;
 
     if (finished === 'focus') {
-      F.store.record(state, minutes, task);
-      state.cycle = Math.min(state.cycle + 1, S().rounds);
+      entry = finishFocus(true);
+      state.cycle = Math.min(state.cycle + 1, rounds());
+    }
+    F.sound.play(finished === 'focus' ? 'focusEnd' : 'breakEnd', S());
+
+    if (state.together) {
+      syncPhase();
+      notify(finished, mode, task);
+      if (entry) showReview(entry, mode, true);
+      else if (finished !== 'focus') toast('Pausa finita: si riparte insieme!');
+      return;
     }
 
-    F.sound.play(finished === 'focus' ? 'focusEnd' : 'breakEnd', S());
     const next = nextMode();
     if (finished === 'long') state.cycle = 0;
-
     notify(finished, next, task);
 
     const auto = finished === 'focus' ? S().autoBreak : S().autoFocus;
     setMode(next, { autostart: auto });
 
-    if (auto) {
-      toast(finished === 'focus'
-        ? `Ottimo lavoro! Pausa di ${minutesFor(next)} minuti.`
-        : 'Pausa finita: si riparte!');
-    } else {
-      showDone(finished, next, minutes, task);
-    }
+    if (entry) showReview(entry, next, auto);
+    else if (auto) toast('Pausa finita: si riparte!');
+    else showBreakDone(task);
   }
 
-  function showDone(finished, next, minutes, task) {
-    const title = $('#doneTitle');
-    const text = $('#doneText');
+  /* ---------- Revisione di fine focus: obiettivo e nota di ripartenza ---------- */
+
+  function showReview(entry, next, breakRunning) {
+    const goal = S().dailyGoal;
+    const today = F.store.day(state).sessions;
+    const taskTxt = entry.task !== 'Senza titolo' ? ` a «${entry.task}»` : '';
+
+    $('#doneTitle').textContent = goal && today === goal
+      ? 'Obiettivo di oggi raggiunto!'
+      : (next === 'long' ? 'Ciclo completato!' : 'Sessione completata!');
+    let breakTxt;
+    if (breakRunning) breakTxt = `La pausa di ${min(minutesFor(next))} è già partita.`;
+    else if (next === 'long') breakTxt = `Ti meriti una pausa lunga di ${min(minutesFor('long'))}: allontanati dallo schermo.`;
+    else breakTxt = `Ora stacca davvero per ${min(minutesFor(next))}.`;
+    $('#doneText').textContent = `Hai dedicato ${min(entry.actual)}${taskTxt}. ${breakTxt}`;
+
+    el.review.hidden = false;
+    $('#reviewQ').textContent = entry.intention
+      ? `Hai raggiunto l’obiettivo «${entry.intention}»?`
+      : 'Com’è andata la sessione?';
+    reviewId = entry.id;
+    reviewOutcome = null;
+    paintOutcome();
+    el.note.value = '';
+
     const primary = $('#donePrimary');
     const secondary = $('#doneSecondary');
-    const taskTxt = task ? ` a «${task}»` : '';
-
-    if (finished === 'focus') {
-      title.textContent = next === 'long' ? 'Ciclo completato!' : 'Sessione completata!';
-      text.textContent = next === 'long'
-        ? `Hai chiuso ${S().rounds} sessioni di fila. Ti meriti una pausa lunga di ${minutesFor('long')} minuti: allontanati dallo schermo.`
-        : `Hai dedicato ${minutes} minuti${taskTxt}. Ora stacca davvero per ${minutesFor(next)} minuti.`;
-      primary.textContent = 'Inizia la pausa';
-      secondary.textContent = 'Salta la pausa';
-      secondary.onclick = () => { el.done.close(); if (next === 'long') state.cycle = 0; setMode('focus'); };
-    } else {
-      title.textContent = 'Pausa finita';
-      text.textContent = `Pronto a ripartire? Prossima sessione: ${minutesFor('focus')} minuti${taskTxt}.`;
-      primary.textContent = 'Inizia il focus';
-      secondary.textContent = 'Più tardi';
-      secondary.onclick = () => el.done.close();
-    }
-    primary.onclick = () => { el.done.close(); start(); };
+    primary.textContent = breakRunning ? 'Salva' : 'Salva e inizia la pausa';
+    secondary.textContent = 'Salta la pausa';
+    secondary.hidden = breakRunning;
+    primary.onclick = () => { el.done.close(); if (!breakRunning) start(); };
+    secondary.onclick = () => { el.done.close(); if (next === 'long') state.cycle = 0; setMode('focus'); };
     if (!el.done.open) el.done.showModal();
+  }
+
+  function showBreakDone(task) {
+    el.review.hidden = true;
+    reviewId = null;
+    const taskTxt = task ? ` a «${task}»` : '';
+    $('#doneTitle').textContent = 'Pausa finita';
+    $('#doneText').textContent = `Pronto a ripartire? Prossima sessione: ${min(minutesFor('focus'))}${taskTxt}.`
+      + (state.resume ? ` Riparti da: «${state.resume.text}».` : '');
+    const primary = $('#donePrimary');
+    const secondary = $('#doneSecondary');
+    primary.textContent = 'Inizia il focus';
+    secondary.textContent = 'Più tardi';
+    secondary.hidden = false;
+    primary.onclick = () => { el.done.close(); start(); };
+    secondary.onclick = () => el.done.close();
+    if (!el.done.open) el.done.showModal();
+  }
+
+  function paintOutcome() {
+    $$('.outcome').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.outcome === reviewOutcome)));
+  }
+
+  /** Salva esito e nota (chiamata alla chiusura del dialog, in qualunque modo avvenga). */
+  function commitReview() {
+    if (!reviewId) return;
+    const id = reviewId;
+    reviewId = null;
+    const note = el.note.value.trim();
+    if (!reviewOutcome && !note) return;
+    const entry = F.store.update(state, id, { outcome: reviewOutcome, note });
+    if (note && entry) state.resume = { text: note, task: entry.task, at: Date.now() };
+    if (reviewOutcome === 'done') { el.intent.value = ''; state.intention = ''; }
+    F.store.save(state);
+    renderResume();
   }
 
   /** Dialog di conferma interno (al posto di window.confirm). Restituisce una Promise<boolean>. */
@@ -304,6 +523,148 @@
   }
 
   /* =====================================================================
+     Taccuino delle distrazioni
+     ===================================================================== */
+
+  function openDistract() {
+    if (el.distract.open) return;
+    $('#distractInput').value = '';
+    el.distract.returnValue = '';
+    el.distract.showModal();
+  }
+
+  function saveDistraction() {
+    if (el.distract.returnValue !== 'ok') return;
+    const text = $('#distractInput').value.trim();
+    if (!text) return;
+    F.store.addInbox(state, text, el.task.value.trim());
+    if (mode === 'focus' && state.current) { state.current.distractions += 1; F.store.save(state); }
+    renderDistract();
+    renderInbox();
+    toast(mode === 'focus' && timer.running ? 'Annotato. Lo ritrovi in pausa: ora torna al compito.' : 'Annotato.');
+  }
+
+  function renderInbox() {
+    const items = [...state.inbox].sort((a, b) => (a.status === b.status ? a.at - b.at : a.status === 'open' ? -1 : 1));
+    // Durante il focus il taccuino resta nascosto: è proprio il punto.
+    el.inbox.hidden = !items.length || (mode === 'focus' && timer.running);
+    if (el.inbox.hidden) return;
+    const open = items.filter((x) => x.status === 'open').length;
+    el.inboxCount.textContent = open ? `${open} da gestire` : 'tutte rimandate';
+    const time = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+    el.inboxList.innerHTML = items.map((x) => `
+      <li class="${x.status}" data-id="${x.id}">
+        <span class="ib-text">${esc(x.text)}<small>${x.task ? `${esc(x.task)} · ` : ''}${time(x.at)}${x.status === 'later' ? ' · rimandata' : ''}</small></span>
+        <span class="ib-actions">
+          <button type="button" data-act="done" title="Fatto" aria-label="Fatto">✓</button>
+          <button type="button" data-act="later" title="${x.status === 'later' ? 'Rimetti in cima' : 'Più tardi'}" aria-label="Più tardi">↷</button>
+          <button type="button" data-act="remove" title="Elimina" aria-label="Elimina">✕</button>
+        </span>
+      </li>`).join('');
+  }
+
+  /* =====================================================================
+     Suoni d'ambiente
+     ===================================================================== */
+
+  function buildAmbients() {
+    $('#ambients').innerHTML = F.AMBIENTS.map((a) => `
+      <button type="button" class="ambient" data-ambient="${a.id}">
+        <span class="amb-icon amb-${a.id}" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>${a.name}</strong><small>${a.hint}</small>
+      </button>`).join('');
+  }
+
+  function paintAmbients() {
+    $$('[data-ambient]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ambient === S().ambient)));
+  }
+
+  function updateAmbient() {
+    const s = S();
+    const want = s.ambient !== 'off'
+      && (ambientPreview || (timer.running && (mode === 'focus' || s.ambientAlways)));
+    if (want) F.ambient.play(s.ambient, s.ambientVolume);
+    else F.ambient.stop();
+    $('#ambientBtn').classList.toggle('active', s.ambient !== 'off');
+    el.body.classList.toggle('ambient-on', want);
+  }
+
+  /* =====================================================================
+     Focus insieme (sessione condivisa via link)
+     ===================================================================== */
+
+  function enterTogether(cfg) {
+    if (timer.running) timer.pause();
+    abandonFocus();
+    state.together = cfg;
+    el.body.classList.add('together');
+    history.replaceState(null, '', `#${F.together.link(cfg).split('#')[1]}`);
+    syncPhase();
+    renderTogether();
+    toast('Sei in sincronia: focus e pause partono insieme per tutti.');
+  }
+
+  /** Allinea fase e timer all'orario condiviso. */
+  function syncPhase() {
+    const now = Date.now();
+    const p = F.together.phaseAt(state.together, now + 50);
+    state.cycle = p.done;
+    if (p.mode === 'focus' && (!state.current || state.current.start < p.start)) newSession(Math.max(p.start, now));
+    if (p.mode !== 'focus') state.current = null;
+    applyMode(p.mode);
+    timer.restore(p.end - now, p.end - p.start);
+    F.sound.unlock();
+    timer.start();
+    updateControls();
+    requestWakeLock();
+    persist();
+  }
+
+  function leaveTogether() {
+    if (!state.together) return;
+    abandonFocus();
+    state.together = null;
+    state.current = null;
+    state.cycle = 0;
+    el.body.classList.remove('together');
+    history.replaceState(null, '', location.pathname + location.search);
+    setMode('focus');
+    renderTogether();
+    toast('Sei uscito dalla sessione condivisa.');
+  }
+
+  function renderTogether() {
+    const t = state.together;
+    $('#togetherBadge').hidden = !t;
+    $('#togetherOff').hidden = !!t;
+    $('#togetherOn').hidden = !t;
+    $('#togetherBtn').classList.toggle('active', !!t);
+    if (t) {
+      $('#togetherInfo').textContent = `Focus ${t.focus} min · pausa ${t.short} min · pausa lunga ${t.long} min ogni ${t.rounds} sessioni. Manda questo link a chi vuole lavorare con te:`;
+      $('#togetherLink').value = F.together.link(t);
+    }
+  }
+
+  function askJoin(cfg) {
+    if (!cfg || F.together.same(cfg, state.together)) return;
+    askConfirm(
+      'Entrare nella sessione condivisa?',
+      `Focus ${cfg.focus} min, pausa ${cfg.short} min, pausa lunga ${cfg.long} min. Il timer si allinea a quello di chi ti ha mandato il link.`,
+      'Entra',
+    ).then((ok) => {
+      if (ok) enterTogether(cfg);
+      else history.replaceState(null, '', state.together ? `#${F.together.link(state.together).split('#')[1]}` : location.pathname + location.search);
+    });
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); toast('Link copiato: mandalo a chi vuoi.'); } catch (_) {
+      $('#togetherLink').select();
+      toast('Seleziona e copia il link.');
+    }
+  }
+
+  /* =====================================================================
      Servizi del browser: notifiche, wake lock, toast, persistenza
      ===================================================================== */
 
@@ -313,7 +674,7 @@
     const title = finished === 'focus' ? 'Sessione completata ✓' : 'Pausa finita';
     const body = finished === 'focus'
       ? `${task ? `«${task}» · ` : ''}Ora ${F.MODES[next].label.toLowerCase()} di ${minutesFor(next)} min.`
-      : `Si riparte: ${minutesFor('focus')} minuti di focus.`;
+      : `Si riparte: ${minutesFor('focus')} minuti di focus.${state.resume ? ` Riparti da: ${state.resume.text}` : ''}`;
     try { new Notification(title, { body, icon: 'assets/icon.svg', tag: 'fokus' }); } catch (_) { /* es. mobile */ }
   }
 
@@ -335,11 +696,12 @@
     el.toast.textContent = msg;
     el.toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 3200);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 3600);
   }
 
   function persist() {
     state.task = el.task.value;
+    state.intention = el.intent.value;
     state.timer = {
       mode,
       duration: timer.duration,
@@ -351,12 +713,21 @@
 
   function restore() {
     el.task.value = state.task || '';
+    el.intent.value = state.intention || '';
+    renderResume();
+    renderGoal();
+    renderTogether();
+
+    if (state.together) {
+      el.body.classList.add('together');
+      syncPhase();
+      return;
+    }
+
     const t = state.timer;
     if (!t || !F.MODES[t.mode]) { setMode('focus'); return; }
-
     setMode(t.mode);
-    // Ripristina solo se nel frattempo le durate non sono cambiate.
-    if (t.duration !== minutesFor(t.mode) * 60000) return;
+    if (!t.duration) return;
 
     if (t.endAt) {
       const left = t.endAt - Date.now();
@@ -371,6 +742,8 @@
     } else if (t.remaining > 0 && t.remaining < t.duration) {
       timer.restore(t.remaining, t.duration);
       updateControls();
+    } else if (mode === 'focus') {
+      state.current = null;
     }
   }
 
@@ -393,11 +766,18 @@
     $('#presetHint').textContent = preset
       ? preset.hint
       : 'Ritmo personalizzato. Ricorda: la concentrazione media cala dopo 25–50 minuti, non esagerare.';
-    $$('#settingsDialog [data-key]').forEach((input) => {
+    $$('[data-key]').forEach((input) => {
       const v = s[input.dataset.key];
       if (input.type === 'checkbox') input.checked = !!v;
       else input.value = v;
     });
+    refreshAdaptive();
+    $('#adaptiveHint').textContent = !s.adaptive
+      ? 'Fokus calibra la durata del focus sul tuo storico, per fascia oraria.'
+      : adaptiveFocus
+        ? `Adesso: ${adaptiveFocus} min di focus e ${Math.max(3, Math.round(adaptiveFocus / 5))} di pausa, calcolati sulle tue sessioni.`
+        : 'Attivo. Servono almeno 4 sessioni in questa fascia oraria: intanto valgono le durate qui sopra.';
+    fillGitHub();
   }
 
   function matchPreset(s) {
@@ -406,7 +786,8 @@
   }
 
   function applySettings() {
-    state.cycle = Math.min(state.cycle, S().rounds);
+    if (state.together) { F.store.save(state); return; } // in sessione condivisa valgono le durate del link
+    state.cycle = Math.min(state.cycle, rounds());
     if (timer.running || timer.started) {
       renderRounds();
       persist();
@@ -426,8 +807,9 @@
       if (timer.started) toast('Le nuove durate valgono dalla prossima fase.');
     });
 
-    $$('#settingsDialog [data-key]').forEach((input) => {
-      input.addEventListener('change', async () => {
+    $$('[data-key]').forEach((input) => {
+      const evt = input.type === 'range' ? 'input' : 'change';
+      input.addEventListener(evt, async () => {
         const key = input.dataset.key;
         if (input.type === 'checkbox') {
           S()[key] = input.checked;
@@ -436,9 +818,16 @@
             if (!ok) { S().notify = false; input.checked = false; toast('Le notifiche sono bloccate dal browser.'); }
           }
           F.store.save(state);
+          if (key === 'adaptive') { fillSettings(); applySettings(); }
+          if (key === 'ambientAlways') updateAmbient();
           return;
         }
-        if (key === 'volume') { S().volume = Number(input.value); F.store.save(state); return; }
+        if (input.type === 'range') {
+          S()[key] = Number(input.value);
+          F.store.save(state);
+          if (key === 'ambientVolume') updateAmbient();
+          return;
+        }
 
         const min = Number(input.min), max = Number(input.max);
         let v = Math.round(Number(input.value));
@@ -446,6 +835,7 @@
         v = Math.max(min, Math.min(max, v));
         input.value = v;
         S()[key] = v;
+        if (key === 'dailyGoal') { F.store.save(state); renderGoal(); return; }
         S().preset = matchPreset(S());
         fillSettings();
         applySettings();
@@ -466,34 +856,192 @@
   }
 
   /* =====================================================================
-     Statistiche
+     Backup e GitHub
      ===================================================================== */
 
-  function renderStats() {
-    const today = state.stats[F.store.dayKey()] || { sessions: 0, minutes: 0, tasks: [] };
-    $('#statSessions').textContent = today.sessions;
-    $('#statMinutes').textContent = today.minutes;
-    $('#statStreak').textContent = F.store.streak(state);
-
-    const days = F.store.lastDays(state, 7);
-    const max = Math.max(60, ...days.map((d) => d.minutes));
-    const fmtDay = new Intl.DateTimeFormat('it-IT', { weekday: 'short' });
-    $('#week').innerHTML = days.map((d) => `
-      <div class="day ${d.minutes ? 'has' : ''} ${d.today ? 'today' : ''}" title="${d.minutes} min · ${d.sessions} sessioni">
-        <i style="height:${Math.max(3, (d.minutes / max) * 100)}%"></i>
-        <small>${d.today ? 'oggi' : fmtDay.format(d.date).replace('.', '')}</small>
-      </div>`).join('');
-
-    const byTask = {};
-    today.tasks.forEach(({ t, m }) => { byTask[t] = (byTask[t] || 0) + m; });
-    const rows = Object.entries(byTask).sort((a, b) => b[1] - a[1]);
-    $('#taskList').innerHTML = rows.length
-      ? rows.map(([t, m]) => `<li><span>${escapeHtml(t)}</span><span>${m} min</span></li>`).join('')
-      : '<li class="empty">Nessuna sessione completata oggi. Il primo cerchio è il più difficile!</li>';
+  function exportJson() {
+    const blob = new Blob([JSON.stringify(F.store.exportData(state), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `fokus-backup-${F.store.dayKey()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(`Backup scaricato: ${state.history.length} sessioni.`);
   }
 
-  function escapeHtml(s) {
-    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  async function importJson(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const n = F.store.importData(state, data);
+      renderGoal();
+      renderInbox();
+      toast(n ? `Importate ${n} sessioni.` : 'Nessuna sessione nuova nel file.');
+    } catch (err) {
+      toast(`Importazione non riuscita: ${err.message}`);
+    }
+  }
+
+  const ago = (ts) => {
+    const m = Math.round((Date.now() - ts) / 60000);
+    if (m < 1) return 'adesso';
+    if (m < 60) return `${m} min fa`;
+    const d = new Date(ts);
+    return `${d.toLocaleDateString('it-IT')} alle ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  function ghStatus(text) {
+    const cfg = F.github.config();
+    const on = F.github.configured(cfg);
+    let msg = text;
+    if (!msg) {
+      if (!on) msg = 'Non collegato';
+      else if (cfg.last) msg = `Collegato a ${cfg.repo} · ultima sincronizzazione ${ago(cfg.last)}`;
+      else msg = `Pronto per ${cfg.repo}`;
+      if (on && state.dirty.length) msg += ' · modifiche da inviare';
+    }
+    $('#ghStatus').textContent = msg;
+    $('.gh').classList.toggle('connected', on && !!cfg.last);
+  }
+
+  function fillGitHub() {
+    const cfg = F.github.config();
+    $('#ghRepo').value = cfg.repo;
+    $('#ghBranch').value = cfg.branch;
+    $('#ghDir').value = cfg.dir;
+    $('#ghToken').value = cfg.token;
+    $('#ghAuto').checked = cfg.auto;
+    const on = F.github.configured(cfg) && cfg.last;
+    $('#ghForget').hidden = !F.github.configured(cfg);
+    $('#ghSync').textContent = on ? 'Sincronizza ora' : 'Collega e sincronizza';
+    ghStatus();
+  }
+
+  /** Legge il modulo; se cambia la destinazione, riparte da zero e reinvia tutto. */
+  function readGitHubForm() {
+    const cfg = F.github.config();
+    const next = {
+      repo: $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, ''),
+      branch: $('#ghBranch').value.trim() || 'main',
+      dir: $('#ghDir').value.trim().replace(/^\/+|\/+$/g, '') || 'fokus-data',
+      token: $('#ghToken').value.trim(),
+      auto: $('#ghAuto').checked,
+    };
+    const moved = next.repo !== cfg.repo || next.branch !== cfg.branch || next.dir !== cfg.dir;
+    Object.assign(cfg, next);
+    if (moved) {
+      Object.assign(cfg, { shas: {}, last: 0, pushedReset: 0, remoteReset: 0 });
+      state.history.forEach((e) => {
+        const m = F.store.monthKey(e.end);
+        if (!state.dirty.includes(m)) state.dirty.push(m);
+      });
+      F.store.save(state);
+    }
+    F.github.saveConfig(cfg);
+    return cfg;
+  }
+
+  async function syncNow() {
+    const cfg = readGitHubForm();
+    const btn = $('#ghSync');
+    btn.disabled = true;
+    try {
+      if (!cfg.last) {
+        ghStatus('Verifica del repository…');
+        const info = await F.github.check(cfg);
+        if (!info.private) {
+          const ok = await askConfirm('Il repository è pubblico', `Chiunque potrà leggere le tue sessioni in ${info.name}. Ti consigliamo un repository privato. Vuoi continuare lo stesso?`, 'Continua');
+          if (!ok) { ghStatus(); return; }
+        }
+      }
+      ghStatus('Sincronizzazione in corso…');
+      const r = await F.github.sync(state);
+      renderGoal();
+      toast(`GitHub aggiornato: ${r.pushed} file inviati, ${r.pulled} sessioni ricevute.`);
+    } catch (err) {
+      ghStatus(err.message);
+      toast(`GitHub: ${err.message}`);
+      btn.disabled = false;
+      return;
+    }
+    btn.disabled = false;
+    fillGitHub();
+  }
+
+  function scheduleSync(delay = 4000) {
+    const cfg = F.github.config();
+    if (!cfg.auto || !F.github.configured(cfg) || !cfg.last) return; // il primo collegamento è sempre manuale
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(autoSync, delay);
+  }
+
+  async function autoSync() {
+    if (navigator.onLine === false) return;
+    try {
+      const r = await F.github.sync(state);
+      if (r.pulled) { renderGoal(); toast(`Ricevute ${r.pulled} sessioni da GitHub.`); }
+    } catch (err) {
+      if (err.status) toast(`GitHub: ${err.message}`);
+    }
+    if (el.settings.open) ghStatus();
+  }
+
+  function bindData() {
+    $('#exportBtn').addEventListener('click', exportJson);
+    $('#importBtn').addEventListener('click', () => $('#importFile').click());
+    $('#importFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) importJson(file);
+      e.target.value = '';
+    });
+    ['#ghRepo', '#ghBranch', '#ghDir', '#ghToken', '#ghAuto'].forEach((s) => $(s).addEventListener('change', () => { readGitHubForm(); fillGitHub(); }));
+    $('#ghSync').addEventListener('click', syncNow);
+    $('#ghForget').addEventListener('click', async () => {
+      const ok = await askConfirm('Scollegare GitHub?', 'Il token viene cancellato da questo browser. I file già salvati nel repository restano dove sono.', 'Scollega');
+      if (!ok) return;
+      F.github.forget();
+      fillGitHub();
+      toast('GitHub scollegato.');
+    });
+    document.addEventListener('fokus:history', () => scheduleSync());
+    window.addEventListener('online', () => scheduleSync(1000));
+  }
+
+  /* =====================================================================
+     Statistiche e storico
+     ===================================================================== */
+
+  function showTab(name) {
+    $$('#statsDialog .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    $$('#statsDialog .tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    if (name === 'overview') F.panels.overview(state);
+    if (name === 'history') $('#historyMore').hidden = !F.panels.history(state, $('#historySearch').value, historyLimit);
+    if (name === 'rhythm') F.panels.rhythm(state, S().adaptive ? null : S().focus);
+  }
+
+  function bindStats() {
+    $$('#statsDialog .tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+    $('#historySearch').addEventListener('input', () => { historyLimit = 60; showTab('history'); });
+    $('#historyMore').addEventListener('click', () => { historyLimit += 60; showTab('history'); });
+    $('#rhythmList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-minutes]');
+      if (!btn) return;
+      const m = Number(btn.dataset.minutes);
+      Object.assign(S(), { focus: m, adaptive: false });
+      S().preset = matchPreset(S());
+      applySettings();
+      showTab('rhythm');
+      toast(`Focus impostato a ${m} minuti.`);
+    });
+    $('#resetStats').addEventListener('click', async () => {
+      el.stats.close();
+      const gh = F.github.configured() ? ' Verranno rimosse anche dal repository GitHub alla prossima sincronizzazione.' : '';
+      const ok = await askConfirm('Azzerare lo storico?', `Tutte le sessioni registrate verranno cancellate.${gh} Non si può annullare.`, 'Azzera');
+      if (ok) { F.store.resetHistory(state); renderGoal(); }
+      showTab('overview');
+      el.stats.showModal();
+    });
   }
 
   /* =====================================================================
@@ -515,6 +1063,14 @@
      Eventi
      ===================================================================== */
 
+  function openAmbient() {
+    paintAmbients();
+    fillSettings();
+    el.ambient.showModal();
+    ambientPreview = true;
+    updateAmbient();
+  }
+
   function bindEvents() {
     el.start.addEventListener('click', toggle);
     $('#resetBtn').addEventListener('click', reset);
@@ -523,32 +1079,88 @@
 
     $$('.mode-tab').forEach((tab) => tab.addEventListener('click', async () => {
       const target = tab.dataset.mode;
-      if (target === mode) return;
+      if (target === mode || lockedTogether()) return;
       if (timer.started && timer.remaining > 0) {
-        const ok = await askConfirm('Interrompere la fase?', 'Il tempo trascorso andrà perso e non conterà nelle statistiche.', 'Interrompi');
+        const msg = mode === 'focus'
+          ? 'La sessione verrà salvata nello storico come interrotta e non conterà nelle statistiche.'
+          : 'Il tempo di pausa trascorso andrà perso.';
+        const ok = await askConfirm('Interrompere la fase?', msg, 'Interrompi');
         if (!ok) return;
+        if (timer.running) timer.pause();
+        abandonFocus();
       }
       setMode(target);
     }));
 
     el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); });
+    el.intent.addEventListener('input', () => { state.intention = el.intent.value; F.store.save(state); });
+    $('#resumeClear').addEventListener('click', () => { state.resume = null; F.store.save(state); renderResume(); });
 
-    $('#settingsBtn').addEventListener('click', () => { fillSettings(); el.settings.showModal(); });
-    $('#statsBtn').addEventListener('click', () => { renderStats(); el.stats.showModal(); });
-    $('#resetStats').addEventListener('click', async () => {
-      el.stats.close();
-      const ok = await askConfirm('Azzerare le statistiche?', 'Tutte le sessioni registrate verranno cancellate. Non si può annullare.', 'Azzera');
-      if (ok) { state.stats = {}; F.store.save(state); }
-      renderStats();
-      el.stats.showModal();
+    // Revisione
+    $$('.outcome').forEach((b) => b.addEventListener('click', () => {
+      reviewOutcome = reviewOutcome === b.dataset.outcome ? null : b.dataset.outcome;
+      paintOutcome();
+    }));
+    el.done.addEventListener('close', commitReview);
+
+    // Distrazioni
+    $('#distractBtn').addEventListener('click', openDistract);
+    el.distract.addEventListener('close', saveDistraction);
+    $('#distractCancel').addEventListener('click', () => el.distract.close());
+    el.inboxList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const id = btn.closest('[data-id]').dataset.id;
+      const item = state.inbox.find((x) => x.id === id);
+      if (!item) return;
+      if (btn.dataset.act === 'done') { F.store.setInbox(state, id, 'remove'); toast('Una cosa in meno.'); }
+      if (btn.dataset.act === 'remove') F.store.setInbox(state, id, 'remove');
+      if (btn.dataset.act === 'later') F.store.setInbox(state, id, item.status === 'later' ? 'open' : 'later');
+      renderInbox();
     });
 
+    // Suoni d'ambiente
+    $('#ambientBtn').addEventListener('click', openAmbient);
+    $('#ambients').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ambient]');
+      if (!btn) return;
+      F.sound.unlock();
+      S().ambient = btn.dataset.ambient;
+      F.store.save(state);
+      paintAmbients();
+      updateAmbient();
+    });
+    el.ambient.addEventListener('close', () => { ambientPreview = false; updateAmbient(); });
+
+    // Focus insieme
+    $('#togetherBtn').addEventListener('click', () => { renderTogether(); el.together.showModal(); });
+    $('#togetherBadge').addEventListener('click', () => { renderTogether(); el.together.showModal(); });
+    $('#togetherCreate').addEventListener('click', () => {
+      const cfg = F.together.create(durations());
+      enterTogether(cfg);
+      copyText(F.together.link(cfg));
+    });
+    $('#togetherJoin').addEventListener('click', () => {
+      const v = $('#togetherJoinInput').value.trim();
+      const cfg = F.together.parse(v.slice(Math.max(0, v.indexOf('#'))));
+      if (!cfg) { toast('Link non valido: deve contenere #insieme=…'); return; }
+      el.together.close();
+      enterTogether(cfg);
+    });
+    $('#togetherCopy').addEventListener('click', () => copyText($('#togetherLink').value));
+    $('#togetherLeave').addEventListener('click', () => { el.together.close(); leaveTogether(); });
+    window.addEventListener('hashchange', () => askJoin(F.together.parse(location.hash)));
+
+    $('#settingsBtn').addEventListener('click', () => { fillSettings(); el.settings.showModal(); });
+    $('#statsBtn').addEventListener('click', () => { historyLimit = 60; showTab('overview'); el.stats.showModal(); });
+
     // Clic sullo sfondo scuro chiude i dialog
-    [el.settings, el.stats, el.done, $('#confirmDialog')].forEach((d) => d.addEventListener('click', (e) => {
+    $$('dialog').forEach((d) => d.addEventListener('click', (e) => {
       if (e.target === d) d.close();
     }));
 
     document.addEventListener('keydown', (e) => {
+      if (e.target.closest && e.target.closest('dialog')) return;
       if (e.target.matches('input, textarea')) {
         if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
         return;
@@ -561,6 +1173,8 @@
         case 'r': reset(); break;
         case 's': skip(); break;
         case 'z': setZen(!el.body.classList.contains('zen')); break;
+        case 'd': e.preventDefault(); openDistract(); break;
+        case 'a': openAmbient(); break;
         case 'escape': if (el.body.classList.contains('zen')) setZen(false); break;
         case '1': case '2': case '3': {
           const m = ['focus', 'short', 'long'][Number(e.key) - 1];
@@ -580,6 +1194,16 @@
     });
 
     window.addEventListener('pagehide', persist);
+
+    // Più schede aperte: ognuna assorbe ciò che salvano le altre.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== F.store.KEY || !e.newValue) return;
+      if (!F.store.absorb(state, e.newValue)) return;
+      renderGoal();
+      renderInbox();
+      renderResume();
+      paintAmbients();
+    });
   }
 
   /* =====================================================================
@@ -588,7 +1212,17 @@
 
   buildTicks();
   buildPresets();
+  buildAmbients();
   bindEvents();
   bindSettings();
+  bindData();
+  bindStats();
   restore();
+  askJoin(F.together.parse(location.hash));
+  scheduleSync(1500);
+
+  // Funziona anche offline, una volta aperta la prima volta (solo via http/https).
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 })(window.Fokus);
