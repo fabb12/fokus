@@ -58,5 +58,5 @@
   /** Va chiamata dentro un gesto dell'utente: i browser bloccano l'audio prima. */
   function unlock() { audio(); }
 
-  F.sound = { play, unlock };
+  F.sound = { play, unlock, context: audio };
 })(window.Fokus);

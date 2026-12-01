@@ -38,11 +38,45 @@ window.Fokus = window.Fokus || {};
     sound: true,
     volume: 0.7,
     notify: false,
+    dailyGoal: 6,        // sessioni di focus al giorno (0 = disattivato)
+    adaptive: false,     // durata del focus calibrata sullo storico
+    ambient: 'off',      // off | brown | rain | water
+    ambientVolume: 0.5,
+    ambientAlways: false, // suono d'ambiente anche durante le pause
+  };
+
+  /** Fasce orarie usate per calibrare il ritmo. */
+  F.BANDS = [
+    { id: 'morning',   label: 'Mattina',    from: 5,  to: 12 },
+    { id: 'afternoon', label: 'Pomeriggio', from: 12, to: 18 },
+    { id: 'evening',   label: 'Sera',       from: 18, to: 24 },
+    { id: 'night',     label: 'Notte',      from: 0,  to: 5 },
+  ];
+
+  F.AMBIENTS = [
+    { id: 'off',   name: 'Silenzio',         hint: 'Nessun suono di sottofondo.' },
+    { id: 'brown', name: 'Rumore bruno',     hint: 'Profondo e uniforme: copre voci e rumori di fondo.' },
+    { id: 'rain',  name: 'Pioggia',          hint: 'Pioggia costante con gocce che cadono.' },
+    { id: 'water', name: 'Acqua che scorre', hint: 'Un ruscello che gorgoglia tra i sassi.' },
+  ];
+
+  /** Esercizi per la pausa attiva. `s` = durata in secondi. */
+  F.ROUTINE = {
+    eyes:      { s: 20,  text: 'Occhi: guarda un punto lontano almeno 6 metri.' },
+    breathe:   { s: 60,  text: 'Respira con il cerchio: 4 secondi dentro, 4 fuori.' },
+    neck:      { s: 30,  text: 'Collo: inclina piano la testa a destra e a sinistra.' },
+    shoulders: { s: 30,  text: 'Spalle: ruotale all’indietro per 10 volte.' },
+    wrists:    { s: 30,  text: 'Polsi e dita: apri e chiudi le mani, ruota i polsi.' },
+    back:      { s: 30,  text: 'Schiena: in piedi, braccia in alto, allungati.' },
+    stand:     { s: 90,  text: 'Alzati e cammina, anche solo per la stanza.' },
+    water:     { s: 30,  text: 'Bevi un bicchiere d’acqua.' },
+    outside:   { s: 300, text: 'Esci o affacciati: luce naturale e aria fresca.' },
   };
 
   F.TIPS = {
     focus: [
-      'Una cosa sola. Se ti viene in mente altro, annotalo e torna qui.',
+      'Una cosa sola. Se ti viene in mente altro, premi D, annotalo e torna qui.',
+      'Hai scritto l’obiettivo? Sapere cosa vuoi aver fatto alla fine aiuta a non divagare.',
       'Silenzia il telefono e mettilo fuori dalla vista: anche solo vederlo distrae.',
       'Chiudi le schede che non servono a questa attività.',
       'Se ti blocchi, scrivi il prossimo passo più piccolo possibile.',

@@ -1,8 +1,8 @@
 # Fokus ⏱️
 
-**Un timer in stile Pomodoro per concentrarti su _una sola attività_ alla volta, con le pause già pianificate.**
+**Un timer in stile Pomodoro per concentrarti su _una sola attività_ alla volta, con le pause già pianificate. Non si limita a misurare il tempo: ti aiuta a lavorare meglio dentro quel tempo.**
 
-Scrivi su cosa stai lavorando, premi *Inizia* e guarda il cerchio svuotarsi. Quando il tempo finisce, Fokus ti manda in pausa (con un respiro guidato), poi ti riporta al lavoro. Ogni 4 sessioni arriva una pausa lunga.
+Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda il cerchio svuotarsi. Se ti viene in mente altro lo annoti e torni al compito. A fine sessione dici com’è andata e dove ti sei fermato; in pausa fai una mini‑routine per il corpo e ritrovi le cose annotate; prima di ripartire Fokus ti ricorda da dove riprendere. Col tempo impara il *tuo* ritmo.
 
 ![Fokus](assets/icon.svg)
 
@@ -24,7 +24,33 @@ Scrivi su cosa stai lavorando, premi *Inizia* e guarda il cerchio svuotarsi. Qua
 - Lo schermo **non si spegne** mentre il timer scorre (Screen Wake Lock, dove supportato).
 - Timer **preciso anche in background** (calcolato sull’orario di fine) e **ripristinato** se ricarichi la pagina.
 - I colori cambiano con la fase: viola/rosa per il focus, azzurro per la pausa breve, verde per la pausa lunga.
-- Nessun account, nessun server: tutto resta nel `localStorage` del tuo browser.
+- Nessun account, nessun server: tutto resta nel `localStorage` del tuo browser (e, se vuoi, in un tuo repository GitHub).
+
+### Cosa lo rende diverso
+
+- **Obiettivo e verifica**: oltre all’attività scrivi *cosa vuoi aver fatto alla fine* (es. «finita la bozza»). Quando il cerchio si chiude rispondi con un clic: ✓ fatto, ◐ in parte, ✕ no. Le statistiche misurano i **risultati**, non solo i minuti.
+- **Taccuino delle distrazioni** (`D`): un pensiero ti distrae? Lo scrivi in una riga e torni al lavoro. Durante il focus il taccuino resta nascosto; in pausa lo ritrovi e decidi: fatto, più tardi o elimina. Il numero di distrazioni finisce nello storico.
+- **Nota di ripartenza**: a fine sessione scrivi dove ti sei fermato. La nota resta sotto l’attività e **ricompare negli ultimi 30 secondi di pausa**, così riparti subito.
+- **Ritmo su misura**: Fokus analizza le sessioni degli ultimi 30 giorni per fascia oraria (mattina, pomeriggio, sera, notte). Se arrivi in fondo quasi sempre ti propone di allungare, se ti fermi spesso di accorciare. Con il **ritmo adattivo** la durata viene applicata da sola.
+- **Mappa dell’energia**: una griglia giorno × ora delle ultime 8 settimane mostra quando ti concentri meglio, con il consiglio della finestra di 2 ore più produttiva.
+- **Pausa attiva**: invece di un generico «fai una pausa», una mini‑routine (occhi, collo, spalle, alzarsi, bere, respirare…) scelta in base alla durata della pausa e a **quanto sei stato seduto**, che avanza da sola con il timer.
+- **Focus insieme**: crei un link e chi lo apre lavora con il tuo stesso ritmo, con focus e pause che iniziano insieme (*body doubling* a distanza). Non serve un server: il timer è calcolato dallo stesso orario di partenza contenuto nel link.
+- **Suoni d’ambiente** generati in tempo reale: **rumore bruno**, **pioggia** (con gocce) e **acqua che scorre** (un ruscello che gorgoglia). Partono con il focus, volume regolabile, opzionali anche in pausa.
+- **Obiettivo giornaliero** di sessioni, con barra di avanzamento.
+
+### Storico e salvataggio su GitHub
+
+- **Storico completo** di ogni sessione (anche quelle interrotte): orario, attività, obiettivo, esito, nota, pause, distrazioni. Si può cercare per parola.
+- **Backup**: esporta e importa tutto in un file JSON.
+- **GitHub**: in *Impostazioni → I tuoi dati* colleghi un tuo repository (meglio privato) con un *fine‑grained token* che ha solo il permesso *Contents: Read and write* su quel repository. Fokus salva un file al mese:
+  ```
+  fokus-data/
+  ├── index.json               # metadati
+  ├── sessions-2026-11.json
+  └── sessions-2026-12.json
+  ```
+  Ogni salvataggio è un commit, quindi hai anche la cronologia completa. La sincronizzazione è bidirezionale: puoi usare Fokus su più computer e lo storico si unisce senza perdere nulla. Il token resta solo nel tuo browser e viene inviato soltanto a `api.github.com`.
+- **Funziona offline** (service worker) ed è installabile come app.
 
 ### Scorciatoie da tastiera
 
@@ -34,6 +60,8 @@ Scrivi su cosa stai lavorando, premi *Inizia* e guarda il cerchio svuotarsi. Qua
 | `R` | Ricomincia la fase |
 | `S` | Passa alla fase successiva |
 | `Z` | Modalità zen (Esc per uscire) |
+| `D` | Annota una distrazione |
+| `A` | Suoni d’ambiente |
 | `1` `2` `3` | Focus / Pausa breve / Pausa lunga |
 
 ## Perché HTML, CSS e JavaScript “puri”
@@ -49,20 +77,26 @@ fokus/
 │   └── styles.css        # tema, animazioni, layout responsive
 ├── js/
 │   ├── config.js         # modalità, preset, suggerimenti
-│   ├── storage.js        # salvataggio locale e statistiche
-│   ├── sound.js          # suoni con Web Audio API
+│   ├── storage.js        # storico, taccuino, backup (localStorage)
+│   ├── sound.js          # segnali sonori con Web Audio API
+│   ├── ambient.js        # rumore bruno, pioggia, acqua che scorre
 │   ├── timer.js          # motore del conto alla rovescia
+│   ├── insights.js       # ritmo ideale, mappa dell’energia, pausa attiva
+│   ├── together.js       # sessioni condivise via link
+│   ├── github.js         # sincronizzazione con un repository GitHub
+│   ├── panels.js         # viste di statistiche, storico e ritmo
 │   └── app.js            # interfaccia e logica delle fasi
 ├── assets/
 │   └── icon.svg          # icona dell’app
 ├── manifest.webmanifest  # installabile come app (PWA)
+├── sw.js                 # service worker: funziona offline
 ├── LICENSE
 └── README.md
 ```
 
 ## Avvio in locale
 
-Basta aprire `index.html` nel browser. In alternativa, con un piccolo server:
+Basta aprire `index.html` nel browser. Per l’uso offline e l’installazione come app serve però un piccolo server (o GitHub Pages):
 
 ```bash
 python3 -m http.server 8000

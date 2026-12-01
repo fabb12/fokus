@@ -37,10 +37,19 @@
           </linearGradient>
         </defs>
       </svg>
-      <span>Fokus</span>
+      <span class="brand-name">Fokus</span>
+      <button id="togetherBadge" class="together-badge" hidden title="Sessione condivisa attiva">
+        <i aria-hidden="true"></i>Insieme
+      </button>
     </div>
 
     <div class="header-actions">
+      <button id="ambientBtn" class="icon-btn" aria-label="Suoni d’ambiente (A)" title="Suoni d’ambiente (A)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/></svg>
+      </button>
+      <button id="togetherBtn" class="icon-btn" aria-label="Focus insieme" title="Focus insieme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 20a6.5 6.5 0 0 0-2.6-5.2"/></svg>
+      </button>
       <button id="statsBtn" class="icon-btn" aria-label="Statistiche" title="Statistiche">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
       </button>
@@ -65,6 +74,17 @@
       <label for="taskInput" class="task-label">Su cosa ti concentri adesso?</label>
       <input id="taskInput" class="task-input" type="text" maxlength="80" autocomplete="off"
              placeholder="Una sola attività, es. «Scrivere l’introduzione»">
+      <div class="intent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+        <input id="intentInput" class="intent-input" type="text" maxlength="100" autocomplete="off"
+               aria-label="Obiettivo della sessione"
+               placeholder="Obiettivo: cosa vuoi aver finito?">
+      </div>
+      <div id="resume" class="resume" hidden>
+        <span class="resume-label">Riparti da</span>
+        <span id="resumeText" class="resume-text"></span>
+        <button id="resumeClear" class="resume-clear" aria-label="Rimuovi la nota" title="Rimuovi la nota">×</button>
+      </div>
     </section>
 
     <section class="timer" aria-label="Timer">
@@ -93,6 +113,7 @@
       </div>
 
       <div class="rounds" id="rounds" aria-live="polite"></div>
+      <div class="goal" id="goal" hidden><span class="goal-bar"><i id="goalBar"></i></span><span id="goalText"></span></div>
     </section>
 
     <section class="controls">
@@ -111,11 +132,29 @@
       </button>
     </section>
 
-    <p id="tip" class="tip"></p>
+    <section class="side">
+      <button id="distractBtn" class="pill" type="button" title="Annota una distrazione (D)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Annota una distrazione <kbd>D</kbd>
+        <span id="distractCount" class="badge" hidden>0</span>
+      </button>
+
+      <p id="tip" class="tip"></p>
+
+      <div id="routine" class="panel routine" hidden>
+        <h3 class="panel-title">Pausa attiva <small id="routineSub"></small></h3>
+        <ol id="routineList"></ol>
+      </div>
+
+      <div id="inbox" class="panel inbox" hidden>
+        <h3 class="panel-title">Annotate durante il focus <small id="inboxCount"></small></h3>
+        <ul id="inboxList"></ul>
+      </div>
+    </section>
   </main>
 
   <footer class="footer">
-    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen</span>
+    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente</span>
   </footer>
 
   <!-- ============ Dialog: fine fase ============ -->
@@ -126,6 +165,20 @@
       </div>
       <h2 id="doneTitle">Sessione completata!</h2>
       <p id="doneText"></p>
+
+      <div id="review" class="review">
+        <p id="reviewQ" class="review-q">Com’è andata la sessione?</p>
+        <div class="outcomes" role="radiogroup" aria-labelledby="reviewQ">
+          <button type="button" class="outcome" data-outcome="done" role="radio" aria-checked="false"><b>✓</b>Fatto</button>
+          <button type="button" class="outcome" data-outcome="partial" role="radio" aria-checked="false"><b><svg viewBox="0 0 16 16" class="half" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg></b>In parte</button>
+          <button type="button" class="outcome" data-outcome="no" role="radio" aria-checked="false"><b>✕</b>No</button>
+        </div>
+        <label class="note">
+          <span>Dove ti sei fermato? Il prossimo passo è…</span>
+          <input id="noteInput" type="text" maxlength="140" autocomplete="off" placeholder="es. riprendere dal paragrafo 3, manca la conclusione">
+        </label>
+      </div>
+
       <div class="done-actions">
         <button id="donePrimary" class="ctrl ctrl-main">Inizia la pausa</button>
         <button id="doneSecondary" class="link-btn">Salta la pausa</button>
@@ -156,7 +209,14 @@
           <span class="num"><input type="number" id="setLong" data-key="long" min="1" max="90" inputmode="numeric"><em>min</em></span></label>
         <label class="field"><span>Pausa lunga ogni</span>
           <span class="num"><input type="number" id="setRounds" data-key="rounds" min="1" max="8" inputmode="numeric"><em>sessioni</em></span></label>
+        <label class="field"><span>Obiettivo giornaliero</span>
+          <span class="num"><input type="number" id="setGoal" data-key="dailyGoal" min="0" max="20" inputmode="numeric"><em>sessioni</em></span></label>
       </div>
+
+      <label class="switch-row">
+        <span><strong>Ritmo adattivo</strong><small id="adaptiveHint">Fokus calibra la durata del focus sul tuo storico, per fascia oraria.</small></span>
+        <input type="checkbox" data-key="adaptive"><i class="switch"></i>
+      </label>
 
       <h3 class="section-title">Comportamento</h3>
       <label class="switch-row">
@@ -181,6 +241,47 @@
         <input type="checkbox" data-key="notify"><i class="switch"></i>
       </label>
 
+      <h3 class="section-title">I tuoi dati</h3>
+      <p class="hint">Lo storico resta in questo browser. Fai un backup o salvalo su GitHub per non perderlo e averlo su più dispositivi.</p>
+      <div class="data-actions">
+        <button type="button" id="exportBtn" class="chip">Esporta JSON</button>
+        <button type="button" id="importBtn" class="chip">Importa JSON</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+
+      <div class="gh">
+        <div class="gh-head">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+          <div><strong>Salva su GitHub</strong><small id="ghStatus">Non collegato</small></div>
+        </div>
+        <div class="gh-fields">
+          <label class="field wide"><span>Repository (utente/nome)</span>
+            <input type="text" id="ghRepo" class="text" placeholder="mario/fokus-dati" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Branch</span>
+            <input type="text" id="ghBranch" class="text" placeholder="main" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Cartella</span>
+            <input type="text" id="ghDir" class="text" placeholder="fokus-data" autocomplete="off" spellcheck="false"></label>
+          <label class="field wide"><span>Token di accesso</span>
+            <input type="password" id="ghToken" class="text" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <label class="switch-row">
+          <span><strong>Sincronizza in automatico</strong><small>Dopo ogni sessione e all’apertura dell’app.</small></span>
+          <input type="checkbox" id="ghAuto"><i class="switch"></i>
+        </label>
+        <div class="data-actions">
+          <button type="button" id="ghSync" class="ctrl ctrl-main small">Collega e sincronizza</button>
+          <button type="button" id="ghForget" class="link-btn" hidden>Scollega</button>
+        </div>
+        <details class="science">
+          <summary>Come creare il token</summary>
+          <p>1. Crea su GitHub un repository <strong>privato</strong>, per esempio <code>fokus-dati</code>.</p>
+          <p>2. Vai su <em>Settings → Developer settings → Personal access tokens → Fine-grained tokens</em> e premi <em>Generate new token</em>.</p>
+          <p>3. In <em>Repository access</em> scegli <em>Only select repositories</em> e seleziona solo quel repository. In <em>Permissions → Contents</em> scegli <strong>Read and write</strong>.</p>
+          <p>4. Copia il token qui sopra. Resta solo in questo browser e viene inviato soltanto a api.github.com.</p>
+          <p>Fokus salva un file <code>sessions-AAAA-MM.json</code> per ogni mese: ogni salvataggio è un commit, quindi su GitHub hai anche la cronologia completa.</p>
+        </details>
+      </div>
+
       <details class="science">
         <summary>Perché queste durate?</summary>
         <p>Il metodo Pomodoro, ideato da Francesco Cirillo alla fine degli anni ’80, alterna 25 minuti di lavoro a 5 di pausa, con una pausa più lunga ogni 4 sessioni.</p>
@@ -190,8 +291,8 @@
     </form>
   </dialog>
 
-  <!-- ============ Dialog: statistiche ============ -->
-  <dialog id="statsDialog" aria-labelledby="statsTitle">
+  <!-- ============ Dialog: statistiche e storico ============ -->
+  <dialog id="statsDialog" class="wide" aria-labelledby="statsTitle">
     <form method="dialog" class="dialog-body">
       <header class="dialog-head">
         <h2 id="statsTitle">I tuoi progressi</h2>
@@ -200,19 +301,115 @@
         </button>
       </header>
 
-      <div class="stat-grid">
-        <div class="stat"><b id="statSessions">0</b><span>sessioni oggi</span></div>
-        <div class="stat"><b id="statMinutes">0</b><span>minuti di focus</span></div>
-        <div class="stat"><b id="statStreak">0</b><span>giorni di fila</span></div>
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" data-tab="overview" aria-selected="true">Oggi</button>
+        <button type="button" class="tab" role="tab" data-tab="history" aria-selected="false">Storico</button>
+        <button type="button" class="tab" role="tab" data-tab="rhythm" aria-selected="false">Il tuo ritmo</button>
+      </nav>
+
+      <section class="tab-panel" data-panel="overview">
+        <div class="stat-grid">
+          <div class="stat"><b id="statSessions">0</b><span>sessioni oggi</span></div>
+          <div class="stat"><b id="statMinutes">0</b><span>minuti di focus</span></div>
+          <div class="stat"><b id="statStreak">0</b><span>giorni di fila</span></div>
+        </div>
+
+        <h3 class="section-title">Ultimi 7 giorni</h3>
+        <div class="week" id="week"></div>
+
+        <h3 class="section-title">Oggi ti sei concentrato su</h3>
+        <ul class="task-list" id="taskList"></ul>
+      </section>
+
+      <section class="tab-panel" data-panel="history" hidden>
+        <input type="search" id="historySearch" class="text search" placeholder="Cerca per attività, obiettivo o nota…" autocomplete="off">
+        <div id="historyList" class="history"></div>
+        <button type="button" id="historyMore" class="chip more" hidden>Mostra altre</button>
+      </section>
+
+      <section class="tab-panel" data-panel="rhythm" hidden>
+        <h3 class="section-title">Durata ideale del focus</h3>
+        <div id="rhythmList" class="rhythm"></div>
+
+        <h3 class="section-title">Mappa dell’energia <small>ultime 8 settimane</small></h3>
+        <div id="heatmap" class="heatmap"></div>
+        <p id="heatBest" class="hint"></p>
+
+        <h3 class="section-title">Abitudini <small>ultimi 30 giorni</small></h3>
+        <div id="habits" class="stat-grid"></div>
+      </section>
+
+      <button type="button" id="resetStats" class="link-btn danger">Azzera lo storico</button>
+    </form>
+  </dialog>
+
+  <!-- ============ Dialog: distrazione ============ -->
+  <dialog id="distractDialog" class="small" aria-labelledby="distractTitle">
+    <form method="dialog" class="dialog-body">
+      <h2 id="distractTitle">Cosa ti è venuto in mente?</h2>
+      <p class="hint">Scrivilo qui e lascialo andare: lo ritrovi nella pausa.</p>
+      <input id="distractInput" class="text big" type="text" maxlength="120" autocomplete="off" placeholder="es. rispondere a Marco" required>
+      <div class="confirm-actions">
+        <button type="button" id="distractCancel" class="chip">Annulla</button>
+        <button value="ok" class="ctrl ctrl-main small">Annota e torna al lavoro</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Dialog: suoni d'ambiente ============ -->
+  <dialog id="ambientDialog" aria-labelledby="ambientTitle">
+    <form method="dialog" class="dialog-body">
+      <header class="dialog-head">
+        <h2 id="ambientTitle">Suoni d’ambiente</h2>
+        <button class="icon-btn" value="close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p class="hint">Generati in tempo reale, senza file da scaricare. Partono con il timer e si fermano con lui.</p>
+      <div class="ambients" id="ambients"></div>
+      <div class="range-row">
+        <span>Volume</span>
+        <input type="range" data-key="ambientVolume" min="0" max="1" step="0.05" aria-label="Volume dei suoni d’ambiente">
+      </div>
+      <label class="switch-row">
+        <span><strong>Anche durante le pause</strong><small>Altrimenti suonano solo mentre sei in focus.</small></span>
+        <input type="checkbox" data-key="ambientAlways"><i class="switch"></i>
+      </label>
+    </form>
+  </dialog>
+
+  <!-- ============ Dialog: focus insieme ============ -->
+  <dialog id="togetherDialog" aria-labelledby="togetherTitle">
+    <form method="dialog" class="dialog-body">
+      <header class="dialog-head">
+        <h2 id="togetherTitle">Focus insieme</h2>
+        <button class="icon-btn" value="close" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p class="hint">Lavorare “accanto” a qualcuno aiuta a restare sul compito. Condividi un link: chi lo apre segue il tuo stesso ritmo, con focus e pause che iniziano e finiscono nello stesso momento.</p>
+
+      <div id="togetherOff">
+        <button type="button" id="togetherCreate" class="ctrl ctrl-main small">Crea un link e inizia</button>
+        <label class="field wide join">
+          <span>Hai ricevuto un link? Incollalo qui</span>
+          <span class="join-row">
+            <input type="url" id="togetherJoinInput" class="text" placeholder="https://…#insieme=…" autocomplete="off">
+            <button type="button" id="togetherJoin" class="chip">Entra</button>
+          </span>
+        </label>
       </div>
 
-      <h3 class="section-title">Ultimi 7 giorni</h3>
-      <div class="week" id="week"></div>
+      <div id="togetherOn" hidden>
+        <p class="together-info" id="togetherInfo"></p>
+        <span class="join-row">
+          <input type="text" id="togetherLink" class="text" readonly>
+          <button type="button" id="togetherCopy" class="chip">Copia</button>
+        </span>
+        <button type="button" id="togetherLeave" class="link-btn danger">Esci dalla sessione condivisa</button>
+      </div>
 
-      <h3 class="section-title">Oggi ti sei concentrato su</h3>
-      <ul class="task-list" id="taskList"></ul>
-
-      <button type="button" id="resetStats" class="link-btn danger">Azzera statistiche</button>
+      <p class="hint small">Non c’è un server: il timer è calcolato dallo stesso orario di partenza, quindi funziona anche offline. Per vedervi o parlarvi usate una videochiamata.</p>
     </form>
   </dialog>
 
@@ -234,7 +431,12 @@
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/sound.js"></script>
+  <script src="js/ambient.js"></script>
   <script src="js/timer.js"></script>
+  <script src="js/insights.js"></script>
+  <script src="js/together.js"></script>
+  <script src="js/github.js"></script>
+  <script src="js/panels.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
