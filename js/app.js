@@ -141,6 +141,8 @@
       litTicks = lit;
     }
 
+    F.dials.render(dialStyle(), frac, Math.max(0, (duration - remaining) / 1000));
+
     el.top.style.width = `${(1 - frac) * 100}%`;
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
     // Negli ultimi 30 s di pausa ricompare la nota "riparti da".
@@ -777,7 +779,44 @@
       : adaptiveFocus
         ? `Adesso: ${adaptiveFocus} min di focus e ${Math.max(3, Math.round(adaptiveFocus / 5))} di pausa, calcolati sulle tue sessioni.`
         : 'Attivo. Servono almeno 4 sessioni in questa fascia oraria: intanto valgono le durate qui sopra.';
+    paintDialStyles();
     fillGitHub();
+  }
+
+  /* ---------- Stile del quadrante ---------- */
+
+  function dialStyle() {
+    const id = S().dialStyle;
+    return F.DIAL_STYLES.some((d) => d.id === id) ? id : 'classic';
+  }
+
+  function buildDialStyles() {
+    $('#dialStyles').innerHTML = F.DIAL_STYLES.map((d) => `
+      <button type="button" class="dial-style" role="radio" data-dial="${d.id}" title="${esc(d.hint)}">
+        ${F.dials.preview(d.id)}
+        <span>${esc(d.name)}</span>
+      </button>`).join('');
+  }
+
+  function paintDialStyles() {
+    const id = dialStyle();
+    $$('#dialStyles [data-dial]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.dial === id)));
+    $('#dialHint').textContent = F.DIAL_STYLES.find((d) => d.id === id).hint;
+  }
+
+  function applyDialStyle(id, announce) {
+    S().dialStyle = id;
+    F.store.save(state);
+    el.body.dataset.dial = dialStyle();
+    F.dials.reset();
+    render(timer.remaining, timer.duration);
+    paintDialStyles();
+    if (announce) toast(`Stile: ${F.DIAL_STYLES.find((d) => d.id === dialStyle()).name}`);
+  }
+
+  function cycleDialStyle() {
+    const i = F.DIAL_STYLES.findIndex((d) => d.id === dialStyle());
+    applyDialStyle(F.DIAL_STYLES[(i + 1) % F.DIAL_STYLES.length].id, true);
   }
 
   function matchPreset(s) {
@@ -840,6 +879,11 @@
         fillSettings();
         applySettings();
       });
+    });
+
+    $('#dialStyles').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dial]');
+      if (btn) applyDialStyle(btn.dataset.dial);
     });
 
     $('#testSound').addEventListener('click', () => {
@@ -1175,6 +1219,7 @@
         case 'z': setZen(!el.body.classList.contains('zen')); break;
         case 'd': e.preventDefault(); openDistract(); break;
         case 'a': openAmbient(); break;
+        case 'v': cycleDialStyle(); break;
         case 'escape': if (el.body.classList.contains('zen')) setZen(false); break;
         case '1': case '2': case '3': {
           const m = ['focus', 'short', 'long'][Number(e.key) - 1];
@@ -1211,6 +1256,9 @@
      ===================================================================== */
 
   buildTicks();
+  F.dials.build($('.ring'));
+  el.body.dataset.dial = dialStyle();
+  buildDialStyles();
   buildPresets();
   buildAmbients();
   bindEvents();

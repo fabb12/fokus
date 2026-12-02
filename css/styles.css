@@ -631,3 +631,121 @@ body.together .controls .ctrl-ghost, body.together .mode-tab { opacity: .45; }
 .ctrl-main:disabled { opacity: .6; cursor: progress; }
 svg.half { width: 1em; height: 1em; vertical-align: -0.12em; }
 .outcome b svg.half { width: 17px; height: 17px; }
+
+/* ==========================================================================
+   Stili del quadrante (data-dial sul body): dal minimale al creativo
+   ========================================================================== */
+.face { display: none; }
+body[data-dial="segments"] .face-segments,
+body[data-dial="orbit"] .face-orbit,
+body[data-dial="liquid"] .face-liquid,
+body[data-dial="bloom"] .face-bloom { display: inline; }
+
+/* Gli stili creativi sostituiscono l'anello di base */
+body:not([data-dial="classic"]):not([data-dial="minimal"]) :is(#ticks, .ring-track, .ring-progress, .ring-knob) { display: none; }
+
+/* --- Essenziale --- */
+body[data-dial="minimal"] .dial::before { display: none; }
+body[data-dial="minimal"] #ticks,
+body[data-dial="minimal"] .ring-knob { display: none; }
+body[data-dial="minimal"] .ring-track { stroke-width: 1.2; stroke: rgba(255,255,255,.1); }
+body[data-dial="minimal"] .ring-progress { stroke: var(--text); stroke-width: 2; stroke-linecap: butt; filter: none; }
+body[data-dial="minimal"] .time {
+  font: 300 24cqi/1 var(--font); letter-spacing: -.03em;
+  background: none; color: var(--text);
+}
+body[data-dial="minimal"] .mode-label { font-weight: 500; letter-spacing: .4em; }
+
+/* --- Segmenti --- */
+.seg {
+  stroke: rgba(255,255,255,.07); stroke-width: 5; stroke-linecap: round;
+  transition: stroke .5s, filter .5s;
+}
+.seg.on { stroke: color-mix(in srgb, var(--b) var(--k), var(--a)); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--a) 70%, transparent)); }
+.seg.head { transition: none; }
+body.running .seg.head { animation: segBlink 1s steps(2, jump-none) infinite; }
+@keyframes segBlink { 50% { stroke: #fff; } }
+body[data-dial="segments"] .time { font-weight: 500; letter-spacing: .02em; font-size: 22cqi; }
+
+/* --- Orbite --- */
+.star { fill: #fff; opacity: .25; animation: twinkle 4s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: .85; } }
+.orbit-track { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 1; stroke-dasharray: 2 5; }
+.orbit-arc {
+  fill: none; stroke: url(#ringGrad); stroke-width: 3; stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 170px 170px;
+  transition: stroke-dashoffset .3s linear;
+  filter: drop-shadow(0 0 6px var(--a));
+}
+.orbit-comet { fill: #fff; filter: drop-shadow(0 0 6px var(--b)) drop-shadow(0 0 14px var(--a)); transition: opacity .3s; }
+.orb { transform-origin: 170px 170px; transition: transform .22s linear; }
+.orb-trail { fill: none; stroke: var(--b); stroke-width: 3; stroke-linecap: round; opacity: .35; }
+.planet { fill: var(--b); filter: drop-shadow(0 0 8px var(--b)); }
+.planet-ring { fill: none; stroke: color-mix(in srgb, var(--b) 60%, #fff); stroke-width: 1; opacity: .5; }
+.moon { fill: #fff; opacity: .85; filter: drop-shadow(0 0 4px #fff); }
+body[data-dial="orbit"] .time { font-size: 19cqi; font-weight: 500; }
+
+/* --- Liquido --- */
+.liq-glass { fill: rgba(255,255,255,.025); }
+.liq-rim { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 1.5; }
+.liq-shine { fill: none; stroke: rgba(255,255,255,.22); stroke-width: 4; stroke-linecap: round; }
+.liq-level { transition: transform .4s linear; }
+.wave { animation: wave 6s linear infinite; }
+.wave.w1 { fill: url(#liqGrad); opacity: .82; }
+.wave.w2 { fill: var(--c); opacity: .45; animation-duration: 9s; animation-direction: reverse; }
+@keyframes wave { from { transform: translateX(0); } to { transform: translateX(-170px); } }
+body:not(.running) .wave { animation-duration: 18s; }
+.bubble { fill: rgba(255,255,255,.55); opacity: 0; }
+body.running .bubble { animation: bubble 5s ease-in infinite; }
+@keyframes bubble {
+  0% { transform: translateY(0); opacity: 0; }
+  15% { opacity: .8; }
+  100% { transform: translateY(-260px) translateX(6px); opacity: 0; }
+}
+body[data-dial="liquid"] .dial::before { opacity: .1; }
+body[data-dial="liquid"] .dial-center { filter: drop-shadow(0 2px 14px rgba(0,0,0,.55)); }
+body[data-dial="liquid"] .mode-label, body[data-dial="liquid"] .ends-at { color: var(--text); }
+
+/* --- Fioritura --- */
+.flower { transform-origin: 170px 170px; }
+body.running .flower { animation: spin 240s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.petal-ghost { fill: none; stroke: rgba(255,255,255,.1); stroke-width: 1; stroke-dasharray: 3 4; }
+.petal, .petal-vein {
+  transform: scale(var(--p, 1)); transform-origin: 170px 74px;
+  transition: transform .5s var(--ease), opacity .5s;
+}
+.petal {
+  fill: url(#ringGrad); opacity: .88;
+  transition: transform .5s var(--ease), opacity .5s;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--a) 60%, transparent));
+}
+g:not(.open) > :is(.petal, .petal-vein) { opacity: 0; }
+.petal-vein { stroke: rgba(255,255,255,.35); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
+.bloom-core { fill: rgba(255,255,255,.025); stroke: rgba(255,255,255,.08); stroke-width: 1; }
+.pollen { fill: var(--b); opacity: .55; }
+body.running .pollen { animation: twinkle 3s ease-in-out infinite; }
+body[data-dial="bloom"] .time { font-size: 18cqi; }
+body[data-dial="bloom"] .ends-at, body[data-dial="bloom"] .mode-label { font-size: clamp(10px, 3cqi, 13px); }
+
+/* Selettore nelle impostazioni */
+.dial-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dial-style {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 8px; cursor: pointer; color: var(--text); font-size: 13px; font-weight: 600;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
+  transition: border-color .2s, background .2s;
+}
+.dial-style:hover { background: var(--surface-2); }
+.dial-style[aria-checked="true"] { border-color: var(--a); background: color-mix(in srgb, var(--a) 15%, transparent); }
+.dial-style svg { width: 40px; height: 40px; overflow: visible; }
+.pv-faint { fill: none; stroke: rgba(255,255,255,.22); }
+.pv-ink { fill: none; stroke: var(--text); stroke-linecap: round; }
+.pv-grad { fill: none; stroke: url(#ringGrad); stroke-linecap: round; }
+.pv-fill { fill: var(--a); opacity: .85; stroke: none; }
+.pv-dot { fill: var(--b); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wave, .bubble, .star, .pollen, .flower, .seg.head { animation: none !important; }
+  .orb { transition: none; }
+}
