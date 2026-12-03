@@ -342,6 +342,97 @@
     if (timer.running) pause(); else start();
   };
 
+  /* ---------- Spostare il tempo: ±minuti e trascinamento del quadrante ---------- */
+
+  const MAX_MS = 180 * 60000;
+
+  function announceTime() {
+    const m = Math.ceil(timer.remaining / 60000);
+    const d = new Date(Date.now() + timer.remaining);
+    toast(timer.running
+      ? `Mancano ${min(m)} · finisce alle ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      : `Mancano ${min(m)}`);
+  }
+
+  /** Aggiunge (delta > 0) o toglie minuti alla fase, anche mentre scorre. */
+  function adjustTime(deltaMin) {
+    if (lockedTogether()) return;
+    const delta = deltaMin * 60000;
+    if (!timer.started && !timer.running) {
+      // Fase non ancora iniziata: cambia semplicemente la durata.
+      const ms = Math.max(60000, Math.min(MAX_MS, Math.round((timer.remaining + delta) / 60000) * 60000));
+      timer.set(ms);
+    } else {
+      const ms = Math.max(0, Math.min(MAX_MS, timer.remaining + delta));
+      timer.setRemaining(ms);
+      if (ms === 0 && !timer.running) { complete(); return; }
+    }
+    lastSecond = -1;
+    render(timer.remaining, timer.duration);
+    updateControls();
+    persist();
+    if (timer.remaining > 0) announceTime();
+  }
+
+  /** Il punto (e l'anello) del quadrante si trascinano per spostare il tempo. */
+  function bindDialDrag() {
+    const svg = $('.ring');
+    let drag = null;
+
+    const fracAt = (e) => {
+      const r = svg.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 340 - CENTER;
+      const y = ((e.clientY - r.top) / r.height) * 340 - CENTER;
+      let deg = Math.atan2(x, -y) * 180 / Math.PI;
+      if (deg < 0) deg += 360;
+      return { f: deg / 360, dist: Math.hypot(x, y) };
+    };
+
+    const apply = (f) => {
+      const scale = drag.scale;
+      const ms = Math.max(60000, Math.min(scale, Math.round((f * scale) / 60000) * 60000));
+      if (ms !== timer.remaining) timer.setRemaining(ms);
+    };
+
+    svg.addEventListener('pointerdown', (e) => {
+      const { f, dist } = fracAt(e);
+      if (dist < 100 || dist > 185) return; // solo sull'anello, non sulle cifre
+      if (state.together) { lockedTogether(); return; }
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, last: f, scale: timer.duration };
+      el.body.classList.add('dragging-dial');
+      apply(f);
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+      const { f, dist } = fracAt(e);
+      if (!drag) {
+        svg.classList.toggle('grab', dist >= 100 && dist <= 185);
+        return;
+      }
+      if (e.pointerId !== drag.id) return;
+      let v = f;
+      // Niente salti oltre le 12: ci si ferma a pieno o a vuoto.
+      if (drag.last > 0.75 && f < 0.25) v = 1;
+      else if (drag.last < 0.25 && f > 0.75) v = 0;
+      else drag.last = f;
+      apply(v);
+    });
+
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      el.body.classList.remove('dragging-dial');
+      updateControls();
+      persist();
+      announceTime();
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('pointerleave', () => { if (!drag) svg.classList.remove('grab'); });
+  }
+
   function reset() {
     if (lockedTogether()) return;
     abandonFocus();
@@ -368,12 +459,12 @@
    */
   function finishFocus(completed) {
     const now = Date.now();
-    const elapsed = timer.duration - timer.remaining;
+    const elapsed = timer.elapsed;
     const cur = state.current || { id: null, start: now - elapsed, pauses: 0, distractions: 0 };
     state.current = null;
     let actual;
     if (state.together) actual = (now - cur.start) / 60000;
-    else actual = completed ? timer.duration / 60000 : elapsed / 60000;
+    else actual = elapsed / 60000;
     actual = Math.round(actual);
     if (actual < 1) { persist(); return null; }
 
@@ -382,7 +473,7 @@
       id: cur.id,
       start: cur.start,
       end: now,
-      planned: Math.round(timer.duration / 60000),
+      planned: Math.round((timer.duration + timer.adjusted) / 60000),
       actual,
       task: el.task.value.trim() || 'Senza titolo',
       intention: el.intent.value.trim(),
@@ -570,11 +661,13 @@
      ===================================================================== */
 
   function buildAmbients() {
-    $('#ambients').innerHTML = F.AMBIENTS.map((a) => `
+    $('#ambients').innerHTML = F.AMBIENT_GROUPS.map((g) => `
+      <h4 class="amb-group">${esc(g.name)}</h4>
+      ${F.AMBIENTS.filter((a) => a.group === g.id).map((a) => `
       <button type="button" class="ambient" data-ambient="${a.id}">
         <span class="amb-icon amb-${a.id}" aria-hidden="true"><i></i><i></i><i></i></span>
         <strong>${a.name}</strong><small>${a.hint}</small>
-      </button>`).join('');
+      </button>`).join('')}`).join('');
   }
 
   function paintAmbients() {
@@ -708,6 +801,7 @@
       mode,
       duration: timer.duration,
       remaining: timer.remaining,
+      adjusted: timer.adjusted,
       endAt: timer.running ? timer.endAt : null,
     };
     F.store.save(state);
@@ -734,15 +828,15 @@
     if (t.endAt) {
       const left = t.endAt - Date.now();
       if (left > 0) {
-        timer.restore(left, t.duration);
+        timer.restore(left, t.duration, t.adjusted);
         timer.start();
         updateControls();
       } else {
-        timer.restore(0, t.duration);
+        timer.restore(0, t.duration, t.adjusted);
         complete(); // la fase è finita mentre la pagina era chiusa
       }
     } else if (t.remaining > 0 && t.remaining < t.duration) {
-      timer.restore(t.remaining, t.duration);
+      timer.restore(t.remaining, t.duration, t.adjusted);
       updateControls();
     } else if (mode === 'focus') {
       state.current = null;
@@ -1119,6 +1213,11 @@
     el.start.addEventListener('click', toggle);
     $('#resetBtn').addEventListener('click', reset);
     $('#skipBtn').addEventListener('click', skip);
+    $('#adjust').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-adjust]');
+      if (b) adjustTime(Number(b.dataset.adjust));
+    });
+    bindDialDrag();
     $('#zenBtn').addEventListener('click', () => setZen(!el.body.classList.contains('zen')));
 
     $$('.mode-tab').forEach((tab) => tab.addEventListener('click', async () => {
@@ -1220,6 +1319,8 @@
         case 'd': e.preventDefault(); openDistract(); break;
         case 'a': openAmbient(); break;
         case 'v': cycleDialStyle(); break;
+        case '+': case '=': adjustTime(1); break;
+        case '-': case '_': adjustTime(-1); break;
         case 'escape': if (el.body.classList.contains('zen')) setZen(false); break;
         case '1': case '2': case '3': {
           const m = ['focus', 'short', 'long'][Number(e.key) - 1];

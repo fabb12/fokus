@@ -13,26 +13,31 @@
       this.duration = 0;   // ms totali della fase
       this.remaining = 0;  // ms rimanenti
       this.endAt = null;   // timestamp di fine, solo mentre scorre
+      this.adjusted = 0;   // ms aggiunti (+) o tolti (−) a mano: elapsed = duration − remaining + adjusted
       this._interval = null;
       this._timeout = null;
     }
 
     get running() { return this._interval !== null; }
     get started() { return this.remaining < this.duration; }
+    /** Tempo davvero trascorso nella fase, al netto dei minuti aggiunti o tolti. */
+    get elapsed() { return Math.max(0, this.duration - this.remaining + this.adjusted); }
 
     /** Imposta una nuova durata e ferma il timer. */
     set(ms) {
       this._clear();
       this.duration = ms;
       this.remaining = ms;
+      this.adjusted = 0;
       this.endAt = null;
       this._emit();
     }
 
     /** Ripristina uno stato salvato (senza avviare). */
-    restore(remaining, duration) {
+    restore(remaining, duration, adjusted = 0) {
       this._clear();
       this.duration = duration;
+      this.adjusted = adjusted || 0;
       this.remaining = Math.max(0, Math.min(remaining, duration));
       this.endAt = null;
       this._emit();
@@ -45,6 +50,32 @@
       // Timeout singolo e preciso per la fine: non subisce il throttling dei timer a catena.
       this._timeout = setTimeout(() => this._tick(), this.remaining + 25);
       this._tick();
+    }
+
+    /**
+     * Sposta il tempo che resta (aggiungere/togliere minuti, trascinare il quadrante)
+     * senza falsare il tempo già trascorso. Se si supera la durata della fase,
+     * il quadrante si riscala sul nuovo totale.
+     */
+    setRemaining(ms) {
+      if (this.running) this.remaining = Math.max(0, this.endAt - Date.now());
+      const spent = this.elapsed;
+      ms = Math.max(0, Math.round(ms));
+      this.remaining = ms;
+      if (ms > this.duration) {
+        this.duration = spent + ms;
+        this.adjusted = 0;
+      } else {
+        this.adjusted = spent - (this.duration - ms);
+      }
+      if (this.running) {
+        this.endAt = Date.now() + ms;
+        clearTimeout(this._timeout);
+        this._timeout = setTimeout(() => this._tick(), ms + 25);
+        this._tick();
+      } else {
+        this._emit();
+      }
     }
 
     pause() {

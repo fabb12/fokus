@@ -40,7 +40,7 @@ window.Fokus = window.Fokus || {};
     notify: false,
     dailyGoal: 6,        // sessioni di focus al giorno (0 = disattivato)
     adaptive: false,     // durata del focus calibrata sullo storico
-    ambient: 'off',      // off | brown | rain | water
+    ambient: 'off',      // id di F.AMBIENTS
     ambientVolume: 0.5,
     ambientAlways: false, // suono d'ambiente anche durante le pause
     dialStyle: 'classic', // minimal | classic | segments | orbit | liquid | bloom
@@ -54,11 +54,34 @@ window.Fokus = window.Fokus || {};
     { id: 'night',     label: 'Notte',      from: 0,  to: 5 },
   ];
 
+  /** Suoni d'ambiente, raggruppati per famiglia (generati in ambient.js). */
+  F.AMBIENT_GROUPS = [
+    { id: 'quiet',   name: 'Silenzio' },
+    { id: 'noise',   name: 'Rumori colorati' },
+    { id: 'nature',  name: 'Natura' },
+    { id: 'machine', name: 'Macchine' },
+    { id: 'travel',  name: 'In viaggio' },
+    { id: 'mood',    name: 'Atmosfere' },
+  ];
+
   F.AMBIENTS = [
-    { id: 'off',   name: 'Silenzio',         hint: 'Nessun suono di sottofondo.' },
-    { id: 'brown', name: 'Rumore bruno',     hint: 'Profondo e uniforme: copre voci e rumori di fondo.' },
-    { id: 'rain',  name: 'Pioggia',          hint: 'Pioggia costante con gocce che cadono.' },
-    { id: 'water', name: 'Acqua che scorre', hint: 'Un ruscello che gorgoglia tra i sassi.' },
+    { id: 'off',        group: 'quiet',   name: 'Silenzio',              hint: 'Nessun suono di sottofondo.' },
+    { id: 'brown',      group: 'noise',   name: 'Brown noise',           hint: 'Grave, profondo e uniforme. Ottimo per isolarsi.' },
+    { id: 'pink',       group: 'noise',   name: 'Pink noise',            hint: 'Più morbido del bianco, con bassi piacevoli.' },
+    { id: 'white',      group: 'noise',   name: 'White noise',           hint: 'Fruscio costante, copre i rumori esterni.' },
+    { id: 'rain',       group: 'nature',  name: 'Pioggia costante',      hint: 'Sottofondo naturale senza cambi bruschi.' },
+    { id: 'water',      group: 'nature',  name: 'Ruscello',              hint: 'Flusso d’acqua continuo che gorgoglia tra i sassi.' },
+    { id: 'underwater', group: 'nature',  name: 'Subacqueo',             hint: 'Ovattato e immersivo, con qualche bolla.' },
+    { id: 'fire',       group: 'nature',  name: 'Camino',                hint: 'Crepitio delicato su un fuoco che respira.' },
+    { id: 'fan',        group: 'machine', name: 'Ventola industriale',   hint: 'Ronzio regolare che maschera le distrazioni.' },
+    { id: 'ac',         group: 'machine', name: 'Condizionatore',        hint: 'Rumore uniforme e prevedibile.' },
+    { id: 'server',     group: 'machine', name: 'Server room',           hint: 'Ronzio elettronico e ventilazione costante.' },
+    { id: 'generator',  group: 'machine', name: 'Generatore elettrico',  hint: 'Ronzio grave e costante del motore.' },
+    { id: 'dryer',      group: 'machine', name: 'Phon',                  hint: 'Il soffio caldo dell’asciugacapelli, senza pause.' },
+    { id: 'plane',      group: 'travel',  name: 'Cabina d’aereo',        hint: 'Suono continuo e profondo dei motori.' },
+    { id: 'train',      group: 'travel',  name: 'Treno in movimento',    hint: 'Il ritmo meccanico delle ruote sui binari.' },
+    { id: 'carrain',    group: 'travel',  name: 'Pioggia in auto',       hint: 'Gocce ovattate sul tetto, regolari.' },
+    { id: 'drone',      group: 'mood',    name: 'Ambient drone',         hint: 'Un accordo lento e caldo che si apre e si chiude.' },
   ];
 
   /** Esercizi per la pausa attiva. `s` = durata in secondi. */
