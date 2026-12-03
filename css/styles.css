@@ -902,13 +902,17 @@ body.zen .install-btn { display: none; }
   background: linear-gradient(135deg, var(--a), var(--b));
 }
 
-body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="hourglass"], [data-dial="orb"]) .dial-center {
+body:is([data-dial="hourglass"], [data-dial="orb"]) .dial-center {
   filter: drop-shadow(0 2px 10px rgba(0,0,0,.75)) drop-shadow(0 0 2px rgba(0,0,0,.6));
 }
-body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="hourglass"], [data-dial="orb"]) :is(.mode-label, .ends-at) { color: var(--text); }
-body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="orb"]) .time { font-size: 20cqi; font-weight: 500; }
-body:is([data-dial="sunset"], [data-dial="hourglass"], [data-dial="orb"]) .dial::before { opacity: .08; }
-body[data-dial="blackhole"] .dial::before { opacity: .22; }
+body:is([data-dial="hourglass"], [data-dial="orb"]) :is(.mode-label, .ends-at) { color: var(--text); }
+body[data-dial="orb"] .time { font-size: 17cqi; font-weight: 600; }
+body:is([data-dial="hourglass"], [data-dial="orb"]) .dial::before { opacity: .08; }
+
+/* Le cifre disegnate dentro la scena (gl.js + glyphs.js): l'HTML resta per
+   l'accessibilità e per la posizione, ma diventa invisibile. */
+body.gl-text .time { opacity: 0; animation: none !important; }
+body.gl-on[data-dial="liquid"] .face-liquid { display: none; }
 
 /* Clessidra: il tempo va sotto, per lasciare vedere la sabbia che scende */
 body[data-dial="hourglass"] .dial-center { justify-content: flex-end; padding-bottom: 1%; }
@@ -917,3 +921,12 @@ body[data-dial="hourglass"] .time { font-size: 13cqi; font-weight: 600; margin: 
 body[data-dial="hourglass"] .ends-at { font-size: clamp(10px, 3cqi, 13px); }
 body[data-dial="hourglass"] .breath-label { display: none; }
 body[data-dial="hourglass"] .breath { opacity: 0 !important; }
+
+/* La testa dell'anello (o la cometa) illumina il lato delle cifre rivolto verso di lei:
+   fx.js aggiorna --gx/--gy con la sua posizione rispetto al testo. */
+body:is([data-dial="classic"], [data-dial="segments"], [data-dial="orbit"]) .time {
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, -60%),
+    color-mix(in srgb, var(--b) 70%, #fff) 0%, color-mix(in srgb, var(--b) 30%, #fff) 30%, #fff 55%,
+    color-mix(in srgb, #fff 55%, var(--a)) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}

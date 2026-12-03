@@ -1,20 +1,19 @@
 /**
- * Fokus — quadranti 3D realistici, disegnati in WebGL con shader (nessuna libreria).
+ * Fokus — quadranti realistici, disegnati in WebGL con shader (nessuna libreria).
  * Ogni stile è una piccola scena calcolata pixel per pixel sulla GPU:
  *
- *   Pianeta    un pianeta con continenti, nuvole e atmosfera; l'anello che lo
- *              circonda si accende per il tempo che resta.
- *   Orizzonte  il mare al tramonto: il sole scende verso l'orizzonte e tocca
- *              l'acqua allo scadere, con riflessi, nuvole e le prime stelle.
- *   Buco nero  un disco di accrescimento piegato dalla gravità; la parte accesa
- *              del disco è il tempo che resta.
+ *   Liquido    l'ampolla piatta dello stile "Liquido": le cifre dell'ora sono
+ *              immerse nel liquido, che le avvolge, le deforma e sale lungo i bordi.
  *   Clessidra  vetro, legno e sabbia che scende davvero, al volume giusto.
  *   Ampolla    una sfera di vetro piena di liquido colorato, con rifrazione,
- *              caustiche e bollicine.
+ *              caustiche e bollicine; anche qui l'ora galleggia nel liquido.
  *
+ * Le cifre dell'ora vengono disegnate in una texture (rosso: le cifre, verde e
+ * blu: due versioni sfocate, usate come "campo" attorno alla loro forma), così il
+ * liquido può rifrangerle, scansarle e arrampicarsi lungo i loro bordi.
  * La risoluzione si adatta da sola alla potenza del dispositivo; i colori seguono
  * il tema; con "riduci movimento" le scene restano ferme. Se WebGL non c'è,
- * questi stili semplicemente non compaiono.
+ * gli stili 3D non compaiono e "Liquido" torna alla versione SVG.
  */
 (function (F) {
   'use strict';
@@ -111,323 +110,9 @@ vec3 studio(vec3 d) {
 }
 `;
 
-  /* ---------------- Pianeta ---------------- */
-  const PLANET = `
-const float R = 0.43;
-const float RIN = 0.60, ROUT = 1.0;
-
-float ringDensity(float r) {
-  float x = (r - RIN) / (ROUT - RIN);
-  float d = 0.5 + 0.5 * noise2(vec2(r * 55.0, 0.5));
-  d *= 0.65 + 0.35 * noise2(vec2(r * 170.0, 2.5));
-  d *= smoothstep(0.0, 0.05, x) * smoothstep(1.0, 0.92, x);
-  d *= 1.0 - 0.9 * smoothstep(0.014, 0.0, abs(x - 0.64));   // divisione di Cassini
-  d *= 1.0 - 0.5 * smoothstep(0.006, 0.0, abs(x - 0.87));
-  return d;
-}
-mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
-
-void main() {
-  vec2 uv = dialUV();
-  vec3 ro = vec3(0.0, 0.0, 8.0);
-  vec3 rd = normalize(vec3(uv, -8.0));
-  vec3 L = normalize(vec3(-0.8, 0.5, 0.45));
-  vec3 N = normalize(vec3(0.16, 1.0, 0.6));                    // asse del pianeta = normale dell'anello
-  vec3 fwd = normalize(vec3(0.0, 0.0, -1.0) - N * dot(vec3(0.0, 0.0, -1.0), N));  // "le 12" sull'anello
-  vec3 rgt = cross(fwd, N);
-  vec3 atm = mix(vec3(0.3, 0.55, 1.0), uA, 0.4);
-
-  vec3 C = vec3(0.0); float A = 0.0;
-  float rr = length(uv);
-  float space = smoothstep(1.18, 0.7, rr);
-
-  // Nebulosa e stelle sullo sfondo
-  float neb = fbm2(uv * 1.5 + vec2(uTime * 0.004, 3.0));
-  over(C, A, theme(neb * 1.4 - 0.2) * 0.5, pow(neb, 3.2) * 0.9 * space);
-  float st = starfield(uv, 34.0, 0.14) + 0.7 * starfield(uv + 7.0, 75.0, 0.12);
-  over(C, A, vec3(1.0, 0.97, 0.92) * 1.3, clamp(st, 0.0, 1.0) * space);
-
-  // Pianeta
-  float b = dot(ro, rd), c = dot(ro, ro) - R * R, h = b * b - c;
-  float tP = 1e9;
-  vec3 cpt = ro - rd * b;
-  float dmin = length(cpt);
-  if (h > 0.0) tP = -b - sqrt(h);
-  else {
-    float g = exp(-(dmin - R) * 20.0);                         // alone dell'atmosfera
-    float side = clamp(dot(normalize(cpt), L) * 0.7 + 0.45, 0.0, 1.0);
-    over(C, A, atm * 1.6, g * side * 0.8);
-  }
-  if (tP < 1e8) {
-    vec3 p = ro + rd * tP, n = normalize(p), V = -rd;
-    vec3 lp = rotY(uTime * 0.045) * vec3(dot(n, rgt), dot(n, N), dot(n, fwd));
-    float hgt = fbm3(lp * 2.1 + vec3(4.0, 1.0, 7.0));
-    float land = smoothstep(0.515, 0.535, hgt);
-    float lat = abs(lp.y);
-    float ice = smoothstep(0.80, 0.86, lat + (noise3(lp * 6.0) - 0.5) * 0.14);
-    vec3 deep = mix(vec3(0.004, 0.025, 0.09), uA * 0.07, 0.35);
-    vec3 ocean = mix(deep, vec3(0.02, 0.15, 0.22), smoothstep(0.44, 0.515, hgt));
-    float dry = noise3(lp * 3.3 + 11.0);
-    vec3 landC = mix(vec3(0.06, 0.15, 0.045), vec3(0.42, 0.30, 0.16), smoothstep(0.45, 0.7, dry + (1.0 - lat) * 0.25 - 0.1));
-    landC = mix(landC, vec3(0.3, 0.27, 0.24), smoothstep(0.6, 0.7, hgt));
-    vec3 alb = mix(ocean, landC, land);
-    alb = mix(alb, vec3(0.85, 0.9, 0.95), ice);
-
-    vec3 cp2 = rotY(uTime * 0.012) * lp;
-    float cloud = smoothstep(0.5, 0.74, fbm3(cp2 * 3.2 + vec3(0.0, uTime * 0.01, 0.0))) * 0.95;
-
-    float ndl = dot(n, L), diff = max(ndl, 0.0);
-    float rs = 1.0;                                              // ombra dell'anello sul pianeta
-    float den = dot(L, N);
-    float t2 = -dot(p, N) / den;
-    if (t2 > 0.0) { float qr = length(p + L * t2); if (qr > RIN && qr < ROUT) rs = 1.0 - 0.75 * ringDensity(qr); }
-    vec3 sun = vec3(1.0, 0.96, 0.9) * 2.1;
-    vec3 col = alb * sun * diff * rs;
-    vec3 Hh = normalize(L + V);
-    col += sun * pow(max(dot(n, Hh), 0.0), 70.0) * 0.7 * (1.0 - land) * (1.0 - cloud) * rs * diff;
-    col = mix(col, sun * (diff * 0.95 + 0.015) * rs, cloud);
-    col += vec3(1.0, 0.35, 0.1) * smoothstep(0.25, 0.0, abs(ndl - 0.02)) * 0.12;   // crepuscolo
-    float night = smoothstep(0.05, -0.2, ndl);
-    float city = smoothstep(0.74, 0.92, noise3(lp * 40.0)) * land * (1.0 - ice) * (1.0 - cloud);
-    col += vec3(1.0, 0.6, 0.25) * city * night;
-    float fr = pow(1.0 - max(dot(n, V), 0.0), 2.6);
-    col += atm * fr * smoothstep(-0.3, 0.5, ndl) * 1.2;
-    over(C, A, col, 1.0);
-  }
-
-  // Anello: la parte accesa è il tempo che resta
-  float dn = dot(rd, N);
-  float tR = -dot(ro, N) / dn;
-  vec3 q = ro + rd * tR;
-  float qr = length(q);
-  if (tR > 0.0 && tR < tP && qr > RIN && qr < ROUT) {
-    float dens = ringDensity(qr);
-    float ang = fract(atan(dot(q, rgt), dot(q, fwd)) / TAU + 1.0);
-    float lit = smoothstep(uFrac + 0.002, uFrac - 0.002, ang) * step(0.0005, uFrac);
-    float sh = 1.0;
-    float bb = dot(q, L), cc = dot(q, q) - R * R;
-    if (bb < 0.0 && bb * bb - cc > 0.0) sh = 0.1;             // ombra del pianeta
-    float lam = 0.35 + 0.65 * abs(dot(N, L));
-    vec3 dust = vec3(0.78, 0.7, 0.6);
-    vec3 tc = theme(ang / max(uFrac, 0.001));
-    vec3 litC = mix(dust, tc * 1.5, 0.6) * lam * sh * 1.7 + tc * 0.5;
-    vec3 offC = dust * 0.45 * lam * sh;
-    float ra = dens * mix(0.2, 0.92, lit);
-    ra *= 0.8 + 0.2 * noise2(vec2(qr * 300.0, (ang + uTime * 0.004) * 500.0));
-    over(C, A, mix(offC, litC, lit), ra);
-  }
-
-  // La "testa" del tempo: una scintilla sull'anello
-  if (uFrac > 0.0005) {
-    float th = uFrac * TAU;
-    vec3 hp = (fwd * cos(th) + rgt * sin(th)) * mix(RIN, ROUT, 0.5);
-    vec2 hs = hp.xy * 8.0 / (8.0 - hp.z);
-    float d = length(uv - hs);
-    if (!(hp.z < 0.0 && length(hs) < R)) {
-      float pulse = 0.85 + 0.15 * sin(uTime * 4.0) * uRun;
-      over(C, A, mix(uB, vec3(1.0), 0.4) * 1.6, clamp(exp(-d * d * 60.0) * 0.35, 0.0, 1.0) * pulse);
-      over(C, A, vec3(4.0), clamp(exp(-d * d * 1400.0), 0.0, 1.0));
-    }
-  }
-  outp(C, A);
-}
-`;
-
-  /* ---------------- Orizzonte (mare al tramonto) ---------------- */
-  const SUNSET = `
-const float HZ = -0.16;
-
-vec3 sunDir() {
-  float k = uFrac;
-  vec2 s = vec2(mix(0.17, -0.22, k), mix(-0.03, 0.5, pow(k, 0.85)));
-  return normalize(vec3(s, 1.7));
-}
-vec3 sky(vec3 rd, vec3 sd) {
-  float e = sd.y;
-  float up = clamp(rd.y, 0.0, 1.0);
-  float day = smoothstep(-0.04, 0.3, e);
-  float gold = smoothstep(0.62, 0.0, e) * smoothstep(-0.1, 0.0, e);
-  vec3 zen = mix(vec3(0.008, 0.012, 0.045), vec3(0.012, 0.06, 0.3), day);
-  vec3 hor = mix(vec3(0.5, 0.55, 0.62), vec3(0.95, 0.32, 0.09), gold);
-  hor = mix(vec3(0.16, 0.06, 0.15), hor, smoothstep(-0.09, 0.0, e));
-  vec3 c = mix(hor, zen, pow(up, 0.62));
-  float sdt = max(dot(rd, sd), 0.0);
-  c += vec3(1.0, 0.42, 0.14) * pow(sdt, 30.0) * (0.15 + 0.8 * gold) * smoothstep(-0.12, 0.0, e);
-  c += vec3(1.0, 0.75, 0.45) * pow(sdt, 400.0) * 1.2 * smoothstep(-0.06, 0.0, e);
-  c = mix(c, c * 0.6 + uA * 0.15 * (0.25 + day), 0.22 * up);   // un tocco del tema nel cielo alto
-  return c;
-}
-float waves(vec2 p, out vec2 g) {
-  g = vec2(0.0);
-  float h = 0.0, t = uTime;
-  vec2 d; float f, a, ph;
-  d = normalize(vec2(0.3, 1.0)); f = 1.1; a = 0.06; ph = dot(p, d) * f + t * 0.9;  h += a * sin(ph); g += d * a * f * cos(ph);
-  d = normalize(vec2(-0.6, 1.0)); f = 1.9; a = 0.035; ph = dot(p, d) * f + t * 1.3; h += a * sin(ph); g += d * a * f * cos(ph);
-  d = normalize(vec2(1.0, 0.4)); f = 3.3; a = 0.018; ph = dot(p, d) * f + t * 1.8;  h += a * sin(ph); g += d * a * f * cos(ph);
-  d = normalize(vec2(-1.0, 0.7)); f = 5.7; a = 0.01; ph = dot(p, d) * f + t * 2.4;  h += a * sin(ph); g += d * a * f * cos(ph);
-  d = normalize(vec2(0.2, -1.0)); f = 9.1; a = 0.005; ph = dot(p, d) * f + t * 3.1; h += a * sin(ph); g += d * a * f * cos(ph);
-  return h;
-}
-
-void main() {
-  vec2 uv = dialUV();
-  float rr = length(uv), pxs = px();
-  vec3 sd = sunDir();
-  float e = sd.y;
-  vec3 rd = normalize(vec3(uv.x, uv.y - HZ, 1.7));
-  vec3 sunC = mix(vec3(1.0, 0.28, 0.05), vec3(1.0, 0.88, 0.7), smoothstep(0.0, 0.28, e));
-  vec3 col;
-
-  if (rd.y >= 0.0) {
-    col = sky(rd, sd);
-    // il sole, con il bordo più scuro
-    float dd = length(rd - sd);
-    float disc = smoothstep(0.036, 0.031, dd);
-    col += sunC * 28.0 * disc * (0.55 + 0.45 * sqrt(max(0.0, 1.0 - dd * dd / 0.0013)));
-    // le prime stelle, quando il sole se ne va
-    float night = smoothstep(0.08, -0.04, e);
-    col += vec3(0.9, 0.93, 1.0) * starfield(uv, 42.0, 0.15) * night * smoothstep(0.05, 0.35, rd.y) * 1.2;
-    // strati di nuvole illuminate da sotto
-    vec2 cp = vec2(rd.x / rd.y, 1.0 / rd.y);
-    float n = fbm2(cp * vec2(0.9, 0.32) + vec2(uTime * 0.015, 0.0));
-    float cover = smoothstep(0.56, 0.82, n) * smoothstep(0.0, 0.06, rd.y) * smoothstep(0.8, 0.2, rd.y);
-    float day = smoothstep(-0.04, 0.3, e), gold = smoothstep(0.62, 0.0, e) * smoothstep(-0.12, 0.0, e);
-    float sdt = max(dot(rd, sd), 0.0);
-    vec3 cc = mix(vec3(0.05, 0.035, 0.07), vec3(0.3, 0.28, 0.34), day);
-    cc += vec3(1.0, 0.42, 0.22) * (0.2 + 2.2 * pow(sdt, 20.0)) * gold;
-    cc += vec3(0.9, 0.9, 0.95) * 0.5 * day * (1.0 - gold);
-    col = mix(col, cc, cover * 0.92);
-  } else {
-    // il mare: onde, riflesso del cielo e scia di luce del sole
-    float t = 1.0 / -rd.y;
-    vec2 p = rd.xz * t;
-    vec2 g;
-    waves(p, g);
-    float fade = 1.0 / (1.0 + t * 0.07);
-    vec2 rip = vec2(noise2(p * 4.0 + uTime * 0.6), noise2(p * 4.0 + 17.0 - uTime * 0.5)) - 0.5;
-    g = g * fade + rip * 0.06 * fade;
-    vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-    vec3 R = reflect(rd, n); R.y = abs(R.y);
-    float fres = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-    vec3 refl = sky(R, sd);
-    float sunUp = smoothstep(-0.035, 0.0, e);
-    float rs = max(dot(R, sd), 0.0);
-    float glit = (pow(rs, 1200.0) * 60.0 + pow(rs, 200.0) * 1.5) * sunUp;
-    vec3 water = mix(vec3(0.003, 0.016, 0.035), uA * 0.03, 0.25) + sunC * 0.02 * smoothstep(-0.05, 0.3, e);
-    col = mix(water, refl, fres) + sunC * glit;
-    col = mix(col, sky(normalize(vec3(rd.x, 0.001, rd.z)), sd), 1.0 - exp(-t * 0.02));
-  }
-
-  col *= 1.0 - 0.4 * smoothstep(0.55, 0.92, rr);                  // vignettatura dell'oblò
-  vec3 C = vec3(0.0); float A = 0.0;
-  over(C, A, col, smoothstep(0.905 + pxs, 0.905 - pxs, rr));
-  // riflesso sul vetro dell'oblò
-  float gl = smoothstep(0.08, 0.0, abs(length(uv - vec2(0.3, -0.3)) - 0.95)) * smoothstep(0.2, 0.7, uv.y - uv.x * 0.3) * step(rr, 0.9);
-  over(C, A, vec3(1.0), gl * 0.06);
-
-  // cornice: la parte accesa è il tempo che resta
-  float ang = fract(atan(uv.x, uv.y) / TAU + 1.0);
-  float on = step(ang, uFrac) * step(0.0005, uFrac);
-  float ring = smoothstep(0.013 + pxs, 0.013 - pxs, abs(rr - 0.948));
-  over(C, A, mix(vec3(0.22), theme(ang / max(uFrac, 0.001)) * 1.7, on), ring * mix(0.3, 1.0, on));
-  if (uFrac > 0.0005) {
-    vec2 hp = vec2(sin(uFrac * TAU), cos(uFrac * TAU)) * 0.948;
-    float hd = length(uv - hp);
-    over(C, A, mix(uB, vec3(1.0), 0.3) * 1.5, clamp(exp(-hd * hd * 320.0) * 0.6, 0.0, 1.0));
-    over(C, A, vec3(3.0), smoothstep(0.024 + pxs, 0.024 - pxs, hd));
-  }
-  outp(C, A);
-}
-`;
-
-  /* ---------------- Buco nero ---------------- */
-  const BLACKHOLE = `
-const float RIN = 2.6, ROUT = 7.2;
-
-vec4 disk(vec3 hp, vec3 dir) {
-  float hr = length(hp.xz);
-  float phi = atan(hp.x, -hp.z);
-  float a01 = fract(phi / TAU + 1.0);
-  float omega = 4.5 * pow(hr, -1.5);                            // rotazione kepleriana: dentro gira più veloce
-  float rot = phi - uTime * omega;
-  vec2 pol = vec2(cos(rot), sin(rot)) * hr;
-  float n = fbm2(pol * 0.85 + 5.0);
-  float bands = noise2(vec2(hr * 4.0, 1.5));
-  float dens = clamp(0.25 + 1.1 * (n - 0.35) + 0.35 * bands, 0.0, 1.2);
-  float I = pow(RIN / hr, 2.0) * smoothstep(RIN, RIN + 0.35, hr) * smoothstep(ROUT, ROUT - 3.0, hr);
-  vec3 vdir = normalize(vec3(-hp.z, 0.0, hp.x));
-  float beta = sqrt(0.5 / hr);
-  float dop = sqrt(1.0 - beta * beta) / (1.0 - beta * dot(vdir, -dir));
-  dop = clamp(dop * dop * dop, 0.15, 5.0);                        // effetto Doppler: un lato più brillante
-  float temp = I * dop * (0.55 + 0.8 * dens);
-  vec3 hot = vec3(1.0, 0.94, 0.86);
-  vec3 warm = mix(vec3(1.0, 0.36, 0.07), uA * 1.3, 0.35);
-  vec3 c = mix(warm, hot, smoothstep(0.5, 2.6, temp)) * temp * 1.7;
-  float lit = smoothstep(uFrac + 0.003, uFrac - 0.003, a01) * step(0.0005, uFrac);
-  vec3 tc = theme(a01 / max(uFrac, 0.001));
-  c = mix(c * vec3(0.7, 0.3, 0.25) * 0.1, c * mix(vec3(1.0), tc * 1.6, 0.45), lit);
-  float dA = abs(a01 - uFrac); dA = min(dA, 1.0 - dA);
-  c += mix(uB, vec3(1.0), 0.5) * exp(-pow(dA * TAU * hr, 2.0) * 5.0) * smoothstep(ROUT, RIN, hr) * 4.0 * step(0.0005, uFrac);
-  float a = clamp((0.2 + dens) * smoothstep(RIN, RIN + 0.3, hr) * smoothstep(ROUT, ROUT - 1.8, hr), 0.0, 1.0) * 0.95;
-  return vec4(c, a);
-}
-
-void main() {
-  vec2 uv = dialUV();
-  float incl = 0.2;
-  vec3 ro = vec3(0.0, sin(incl), cos(incl)) * 30.0;
-  vec3 fw = normalize(-ro);
-  vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
-  vec3 up = cross(rt, fw);
-  vec3 rd = normalize(fw + (uv.x * rt + uv.y * up) * 0.24);
-
-  vec3 pos = ro, vel = rd;
-  vec3 hv = cross(pos, vel);
-  float h2 = dot(hv, hv);
-  vec3 C = vec3(0.0); float A = 0.0;
-  float minR = 100.0;
-  bool hole = false;
-  for (int i = 0; i < 220; i++) {
-    float r = length(pos);
-    minR = min(minR, r);
-    float dt = clamp(0.11 * (r - 0.9), 0.025, 1.6);
-    vel += -1.5 * h2 * pos / (r * r * r * r * r) * dt;            // la luce curva attorno al buco nero
-    vec3 np = pos + vel * dt;
-    if (pos.y * np.y <= 0.0) {
-      vec3 hp = mix(pos, np, pos.y / (pos.y - np.y));
-      float hr = length(hp.xz);
-      if (hr > RIN * 0.9 && hr < ROUT) {
-        vec4 d = disk(hp, normalize(vel));
-        under(C, A, d.rgb, d.a);
-      }
-    }
-    pos = np;
-    if (dot(pos, pos) < 1.0) { hole = true; break; }
-    if (A > 0.985) break;
-    if (r > 34.0 && dot(pos, vel) > 0.0) break;
-  }
-
-  float rr = length(uv);
-  float space = smoothstep(1.18, 0.78, rr);
-  if (hole) {
-    under(C, A, vec3(0.0), 1.0);
-  } else {
-    vec3 dir = normalize(vel);
-    vec2 sp = vec2(atan(dir.x, -dir.z), asin(clamp(dir.y, -1.0, 1.0)));
-    float st = starfield(sp, 70.0, 0.16) + 0.6 * starfield(sp + 3.0, 150.0, 0.14);
-    float ring = exp(-max(minR - 1.5, 0.0) * 7.0);                 // anello di fotoni
-    under(C, A, mix(uB, vec3(1.0, 0.85, 0.7), 0.5) * 2.0, clamp(ring * 0.7, 0.0, 1.0));
-    under(C, A, vec3(1.0, 0.97, 0.92) * 1.3, clamp(st, 0.0, 1.0) * space);
-    float neb = fbm2(sp * 2.0 + 9.0);
-    under(C, A, theme(neb) * 0.18 + vec3(0.004, 0.004, 0.012), (0.55 + pow(neb, 3.0) * 0.6) * space);
-  }
-  outp(C, A);
-}
-`;
-
   /* ---------------- Clessidra ---------------- */
   // uX: x = livello della sabbia sopra, y = livello sotto, z = flusso acceso, w = rotazione
-  const HOURGLASS = `
+  const HOURGLASS_SRC = `
 const float H = 0.78;
 float prof(float y) {
   float t = clamp(abs(y) / H, 0.0, 1.0);
@@ -511,7 +196,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m) {
 
 void main() {
   vec2 uv = dialUV();
-  vec2 s = uv - vec2(0.0, 0.17);
+  vec2 s = uv - vec2(0.0, 0.21);
   vec3 ro = vec3(0.0, 0.75, 4.3);
   vec3 fw = normalize(vec3(0.0, 0.02, 0.0) - ro);
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
@@ -572,32 +257,212 @@ void main() {
     under(C, A, vec3(0.0), 0.65 * exp(-r2 * 6.0));
     under(C, A, uA * 0.4, 0.25 * exp(-r2 * 2.0));
   }
+
+  // Le cifre dell'ora: la sabbia passata si posa sui loro bordi superiori,
+  // sempre più spessa man mano che il tempo scorre.
+  vec4 T = txt(uv);
+  vec3 sandC = mix(vec3(0.88, 0.62, 0.3), uB, 0.2);
+  float spent = 1.0 - uFrac;
+  float thick = 0.006 + 0.045 * spent;
+  float gr = hash12(floor(uv * 300.0));
+  float heap = noise2(vec2(uv.x * 9.0, 1.0)) * 0.7 + noise2(vec2(uv.x * 30.0, 4.0)) * 0.3;
+  float lump = thick * (0.35 + 1.1 * heap);
+  float below = txt(uv - vec2(0.0, lump)).r;
+  float onTop = (1.0 - T.r) * smoothstep(0.35, 0.65, below) * step(0.002, spent);   // sabbia sopra i bordi
+  vec3 gc = glyphColor(uv, 0.0, sandC, 0.0);
+  gc = mix(gc, gc * (sandC * 0.6 + 0.55), 0.25 * smoothstep(0.1, -0.6, uv.y));      // luce calda della sabbia
+  over(C, A, gc, T.r * (1.0 - 0.28 * uFinal * (0.5 + 0.5 * sin(uTime * TAU))));
+  over(C, A, sandC * (0.6 + 0.7 * gr) * 1.25, onTop * (0.85 + 0.15 * gr));
+  // qualche granello che scivola giù dai bordi
+  if (uRun > 0.5 && spent > 0.002) {
+    float cs = 0.03;
+    vec2 id = vec2(floor(uv.x / cs), 0.0);
+    float hcol = hash12(id + 4.0);
+    float sp = 0.25 + hcol * 0.3;
+    float yy = 0.3 - fract(uTime * sp + hcol) * 1.4;
+    vec2 gp = vec2((id.x + 0.5) * cs + (hcol - 0.5) * cs * 0.5, yy);
+    if (hcol > 0.6 && txt(gp + vec2(0.0, 0.04)).g > 0.15 && txt(gp).r < 0.5)
+      over(C, A, sandC * 1.8, smoothstep(0.006, 0.002, length(uv - gp)));
+  }
+  outp(C, A);
+}
+`;
+
+  /* ---------------- Testo immerso (comune a Liquido e Ampolla) ---------------- */
+  // uText: r = le cifre, g = sfocatura stretta (bordi), b = sfocatura larga (alone)
+  const TEXT = `
+uniform sampler2D uText;
+vec4 txt(vec2 uv) { return texture2D(uText, uv / 2.4 + 0.5); }
+
+// Le cifre come un oggetto: un leggero rilievo, lucide se bagnate, tinte se sommerse.
+vec3 glyphColor(vec2 uv, float under, vec3 lc, float film) {
+  float e = 0.006;
+  float gx = txt(uv + vec2(e, 0.0)).g - txt(uv - vec2(e, 0.0)).g;
+  float gy = txt(uv + vec2(0.0, e)).g - txt(uv - vec2(0.0, e)).g;
+  vec3 n = normalize(vec3(-gx, -gy, 0.35));
+  vec3 L = normalize(vec3(-0.5, 0.75, 0.6));
+  float dif = max(dot(n, L), 0.0);
+  float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 20.0);
+  vec3 base = mix(vec3(1.0), uA, 0.12);
+  vec3 c = base * (1.0 + 0.6 * dif) + vec3(1.0) * spec * (0.3 + 1.8 * film + 0.9 * under);
+  c = mix(c, lc * 1.8 + 0.3, film * 0.35);
+  c = mix(c, (lc * 2.0 + 0.35) * (0.8 + 0.45 * dif), under * 0.55);
+  return c;
+}
+float caust(vec2 p) {
+  p += vec2(sin(p.y * 1.3 + uTime * 0.9), cos(p.x * 1.1 - uTime * 0.7)) * 0.6;
+  float a = pow(1.0 - abs(noise2(p) * 2.0 - 1.0), 6.0);
+  float b = pow(1.0 - abs(noise2(p * 1.7 + 3.0 + uTime * 0.2) * 2.0 - 1.0), 8.0);
+  return a + 0.6 * b;
+}
+float bubble(vec2 uv, vec2 c, float r) {
+  float d = length(uv - c);
+  float rim = smoothstep(r, r * 0.75, d) - smoothstep(r * 0.75, r * 0.45, d) * 0.7;
+  float hl = smoothstep(r * 0.38, 0.0, length(uv - c - vec2(-0.3, 0.3) * r));
+  return clamp(rim * 0.55 + hl, 0.0, 1.0);
+}
+`;
+
+  /* ---------------- Liquido (con l'ora immersa) ---------------- */
+  // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento
+  const LIQUID = TEXT + `
+const float R = 0.859;
+
+// La superficie: onde, ondeggiamento, e il liquido che si arrampica sulle cifre.
+float surfY(float x) {
+  float t = uTime;
+  float m = txt(vec2(x, uX.x)).b;
+  float ms = txt(vec2(x, uX.x + 0.01)).g;
+  float damp = 1.0 - 0.75 * clamp(m * 1.4, 0.0, 1.0);          // vicino alle cifre le onde si calmano
+  float w = (0.014 * sin(x * 6.5 + t * 1.5) + 0.008 * sin(x * 13.0 - t * 2.2) + 0.004 * sin(x * 27.0 + t * 3.1)) * damp;
+  w += uX.y * 0.07 * sin(x * 3.2 - uX.z * 6.0);
+  return uX.x + w + 0.075 * m + 0.04 * ms;
+}
+
+void main() {
+  vec2 uv = dialUV();
+  float rr = length(uv), pxs = px();
+  float lvl = uX.x;
+  float ys = surfY(uv.x);
+  float depth = ys - uv.y;
+  float inside = smoothstep(R + pxs, R - pxs, rr);
+  float wet = smoothstep(-pxs, pxs, depth) * inside;
+  vec3 lc = mix(uA, uB, clamp((uv.y + R) / (2.0 * R), 0.0, 1.0));
+  vec3 C = vec3(0.0); float A = 0.0;
+
+  over(C, A, vec3(1.0), 0.03 * inside);                          // il vetro, dietro
+
+  // il liquido dietro le cifre: più chiaro sotto la superficie, illuminato dalle cifre
+  vec4 Tl = txt(uv);
+  vec3 liq = lc * (0.45 + 0.75 * exp(-depth * 3.5));
+  liq *= 1.0 - 0.5 * smoothstep(0.45, R, rr);
+  liq += lc * Tl.b * 0.7 + vec3(1.0) * Tl.g * 0.08;
+  liq *= 1.0 - 0.35 * txt(uv + vec2(-0.018, 0.028)).g;           // ombra delle cifre nel liquido
+  liq += (lc * 1.3 + 0.25) * caust(uv * vec2(4.0, 5.0) + vec2(0.0, uTime * 0.15)) * 0.35 * exp(-depth * 1.2);
+  over(C, A, liq, wet * 0.9);
+
+  // le cifre: sotto il pelo del liquido ondeggiano e si ingrandiscono, appena sopra sono bagnate
+  vec2 off = vec2(sin(uv.y * 22.0 + uTime * 2.1) * 0.005 + sin(uv.y * 8.0 - uTime * 1.3) * 0.004,
+                  cos(uv.x * 17.0 + uTime * 1.8) * 0.004) * wet;
+  vec2 guv = uv * mix(1.0, 0.975, wet) + off;
+  vec4 T = txt(guv);
+  float film = (1.0 - wet) * smoothstep(0.16, 0.0, -depth) * inside;
+  vec3 gc = glyphColor(guv, wet, lc, film);
+  gc += (lc * 1.5 + 0.4) * caust(guv * vec2(4.0, 5.0) + vec2(0.0, uTime * 0.15)) * 0.9 * wet;
+  float ga = T.r * (1.0 - 0.28 * uFinal * (0.5 + 0.5 * sin(uTime * TAU)));
+  over(C, A, gc, ga);
+  over(C, A, lc * 0.9, wet * T.r * 0.3);                         // un velo di liquido davanti
+
+  // bollicine che salgono e scansano le cifre
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float h1 = hash12(vec2(fi, 1.7)), h2 = hash12(vec2(fi, 8.3)), h3 = hash12(vec2(fi, 4.1));
+    float y0 = -R * 0.95;
+    float y = y0 + fract(uTime * (0.04 + h2 * 0.06) + h3) * (lvl - y0 + 0.02);
+    vec2 bc = vec2((h1 * 2.0 - 1.0) * R * 0.8 + sin(uTime * 1.7 + fi * 3.0) * 0.012, y);
+    bc.x += (txt(bc - vec2(0.04, 0.0)).b - txt(bc + vec2(0.04, 0.0)).b) * 0.12;
+    float r = 0.008 + h2 * 0.014;
+    if (length(bc) > R - r || bc.y > surfY(bc.x) - r) continue;
+    over(C, A, vec3(1.6), bubble(uv, bc, r) * 0.8);
+  }
+  // bollicine attaccate ai bordi delle cifre sommerse
+  {
+    float cs = 0.05;
+    vec2 id = floor(uv / cs);
+    vec2 c = (id + 0.5 + (vec2(hash12(id + 3.0), hash12(id + 5.0)) - 0.5) * 0.4) * cs;
+    float edge = txt(c).g;
+    if (hash12(id + 11.0) > 0.5 && edge > 0.22 && edge < 0.6 && c.y < surfY(c.x) - 0.015 && length(c) < R - 0.02) {
+      c.y += sin(uTime * 2.0 + hash12(id) * 30.0) * 0.002;
+      over(C, A, vec3(1.5), bubble(uv, c, 0.005 + 0.006 * hash12(id + 7.0)) * 0.75);
+    }
+  }
+  // gocce sulle cifre appena emerse
+  {
+    float cs = 0.04;
+    vec2 id = floor(uv / cs);
+    vec2 c = (id + 0.5 + (vec2(hash12(id + 13.0), hash12(id + 15.0)) - 0.5) * 0.4) * cs;
+    float above = c.y - surfY(c.x);
+    if (hash12(id + 21.0) > 0.55 && txt(c).r > 0.7 && above > 0.0 && above < 0.2) {
+      float r = 0.003 + 0.006 * (1.0 - above * 4.0);
+      over(C, A, lc * 0.8 + 0.4, smoothstep(r, r * 0.6, length(uv - c)) * 0.55);
+      over(C, A, vec3(2.5), smoothstep(r * 0.45, 0.0, length(uv - c - vec2(-0.35, 0.35) * r)));
+    }
+  }
+
+  // il pelo del liquido, più luminoso dove abbraccia le cifre
+  float men = txt(vec2(uv.x, ys)).b;
+  float line = exp(-pow(depth / (0.005 + pxs), 2.0)) * inside;
+  over(C, A, mix(lc * 1.5, vec3(1.6), 0.5 + 0.3 * men), line * (0.55 + 0.4 * men));
+  over(C, A, lc * 1.6 + 0.2, wet * exp(-depth * 40.0) * 0.25);
+
+  // bordo e riflesso dell'ampolla
+  over(C, A, vec3(1.0), smoothstep(0.006 + pxs, 0.006 - pxs, abs(rr - (R + 0.035))) * 0.16);
+  float ang = atan(uv.x, uv.y);
+  float shine = smoothstep(0.012 + pxs, 0.012 - pxs, abs(rr - 0.66)) * smoothstep(-0.96, -0.9, ang) * smoothstep(-0.32, -0.38, ang);
+  over(C, A, vec3(1.0), shine * 0.22);
   outp(C, A);
 }
 `;
 
   /* ---------------- Ampolla ---------------- */
   // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento
-  const ORB = `
+  // L'ora sta su un piano che passa per il centro della sfera, rivolto verso chi guarda.
+  const ORB = TEXT + `
 const float RO = 0.8, RI = 0.755;
+vec3 gRo, gFw, gRt, gUp;
+const float gK = 0.172;
+vec2 proj(vec3 p) { vec3 v = p - gRo; return vec2(dot(v, gRt), dot(v, gUp)) / (dot(v, gFw) * gK); }
 
 float surfH(vec2 xz) {
   float t = uTime;
   float h = 0.007 * sin(xz.x * 9.0 + t * 1.7) + 0.005 * sin(xz.y * 11.0 - t * 1.3) + 0.003 * sin((xz.x + xz.y) * 19.0 + t * 2.6);
   h += uX.y * 0.14 * xz.x * cos(uX.z * 5.0) + uX.y * 0.05 * sin(xz.y * 4.0 + uX.z * 7.0);
+  vec3 sp = vec3(xz.x, uX.x, xz.y);
+  float dz = dot(sp, gFw);
+  vec4 T = txt(proj(sp));
+  h += exp(-dz * dz * 40.0) * (0.07 * T.b + 0.035 * T.g);       // il liquido si arrampica sulle cifre
   return uX.x + h;
+}
+
+void liquidLayer(inout vec3 C, inout float A, float L, vec3 lc, vec3 extra, float ymid) {
+  if (L <= 0.0) return;
+  float a = 1.0 - exp(-L * 2.6);
+  vec3 col = mix(lc * 1.6, lc * lc * 0.3, 1.0 - exp(-L * 1.6)) + extra;
+  col *= 0.75 + 0.5 * smoothstep(-RI, uX.x, ymid);
+  under(C, A, col, a);
 }
 
 void main() {
   vec2 uv = dialUV();
-  vec3 ro = vec3(0.0, 1.55, 5.8);
-  vec3 fw = normalize(-ro);
-  vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
-  vec3 up = cross(rt, fw);
-  float k = 0.172;
-  vec3 rd = normalize(fw + (uv.x * rt + uv.y * up) * k);
-  vec3 lc = theme(0.5 + 0.3 * sin(uTime * 0.15));                 // colore del liquido
+  gRo = vec3(0.0, 1.55, 5.8);
+  gFw = normalize(-gRo);
+  gRt = normalize(cross(gFw, vec3(0.0, 1.0, 0.0)));
+  gUp = cross(gRt, gFw);
+  vec3 ro = gRo;
+  vec3 rd = normalize(gFw + (uv.x * gRt + uv.y * gUp) * gK);
+  vec3 lc = theme(0.5 + 0.3 * sin(uTime * 0.15));
   vec3 C = vec3(0.0); float A = 0.0;
+  bool drawn = false;
 
   float b = dot(ro, rd), c = dot(ro, ro) - RO * RO, h = b * b - c;
   if (h > 0.0) {
@@ -615,36 +480,63 @@ void main() {
       float b2 = dot(p1, rd2), c2 = dot(p1, p1) - RI * RI;
       float t2 = -b2 + sqrt(max(b2 * b2 - c2, 0.0));
       vec3 p2 = p1 + rd2 * t2;
+      float sPl = -dot(p1, gFw) / dot(rd2, gFw);               // dove il raggio attraversa il piano delle cifre
 
-      // il raggio dentro l'ampolla: quanta strada fa nel liquido, e dove ne tocca la superficie
+      // strada fatta nel liquido, prima e dopo le cifre
       float ds = t2 / 28.0;
       float prev = p1.y - surfH(p1.xz);
-      float liq = 0.0, hitS = -1.0, depthAt = 0.0;
+      float liqF = 0.0, liqB = 0.0, hitS = -1.0;
       for (int i = 1; i <= 28; i++) {
-        vec3 q = p1 + rd2 * (float(i) * ds);
+        float s = float(i) * ds;
+        vec3 q = p1 + rd2 * s;
         float v = q.y - surfH(q.xz);
-        if (prev < 0.0 && v < 0.0) liq += ds;
+        float add = 0.0;
+        if (prev < 0.0 && v < 0.0) add = ds;
         else if (prev * v < 0.0) {
           float kk = prev / (prev - v);
           if (hitS < 0.0) hitS = (float(i) - 1.0 + kk) * ds;
-          liq += prev < 0.0 ? kk * ds : (1.0 - kk) * ds;
+          add = prev < 0.0 ? kk * ds : (1.0 - kk) * ds;
         }
+        if (s - 0.5 * ds < sPl) liqF += add; else liqB += add;
         prev = v;
       }
       float endIn = p2.y - surfH(p2.xz) < 0.0 ? 1.0 : 0.0;
 
-      // superficie del liquido vista da sopra
+      // superficie vista da sopra
+      vec3 surfC = vec3(0.0); float surfA = 0.0;
       if (hitS > 0.0 && p1.y - surfH(p1.xz) > 0.0) {
         vec3 ps = p1 + rd2 * hitS;
         vec2 e = vec2(0.004, 0.0);
         vec3 ns = normalize(vec3(surfH(ps.xz - e.xy) - surfH(ps.xz + e.xy), 2.0 * e.x, surfH(ps.xz - e.yx) - surfH(ps.xz + e.yx)));
         float fs = 0.02 + 0.98 * pow(1.0 - max(dot(-rd2, ns), 0.0), 5.0);
         float men = smoothstep(0.025, 0.0, sqrt(max(RI * RI - ps.y * ps.y, 0.0)) - length(ps.xz));
-        under(C, A, studio(reflect(rd2, ns)) + lc * 0.6 + vec3(1.0) * men * 1.5, clamp(fs + 0.12 + men * 0.6, 0.0, 1.0));
+        float hug = txt(proj(ps)).g * exp(-pow(dot(ps, gFw), 2.0) * 900.0);   // dove abbraccia le cifre
+        surfC = studio(reflect(rd2, ns)) + lc * 0.6 + vec3(1.0) * (men + hug) * 1.5;
+        surfA = clamp(fs + 0.12 + (men + hug) * 0.6, 0.0, 1.0);
       }
+      bool surfFront = hitS >= 0.0 && hitS < sPl;
+      if (surfFront) under(C, A, surfC, surfA);
+
+      liquidLayer(C, A, liqF, lc, vec3(0.0), p1.y);
+
+      // le cifre, viste attraverso il vetro e, se sommerse, attraverso il liquido
+      if (sPl > 0.0 && sPl < t2) {
+        vec3 qp = p1 + rd2 * sPl;
+        float under_ = smoothstep(0.004, -0.004, qp.y - surfH(qp.xz));
+        vec2 off = vec2(sin(qp.y * 26.0 + uTime * 2.1) * 0.006, cos(qp.x * 19.0 + uTime * 1.8) * 0.005) * under_;
+        vec2 guv = proj(qp);
+        guv = mix(guv, guv * 0.93, under_) + off;                 // sott'acqua si ingrandiscono
+        vec4 T = txt(guv);
+        float film = (1.0 - under_) * smoothstep(0.14, 0.0, qp.y - surfH(qp.xz));
+        vec3 gc = glyphColor(guv, under_, lc, film);
+        gc += (lc * 1.5 + 0.4) * caust(guv * vec2(4.0, 5.0) + vec2(0.0, uTime * 0.15)) * 0.8 * under_;
+        under(C, A, gc, T.r * (1.0 - 0.28 * uFinal * (0.5 + 0.5 * sin(uTime * TAU))));
+        drawn = true;
+      }
+      if (!surfFront && surfA > 0.0) under(C, A, surfC, surfA);
 
       // bollicine che salgono
-      if (liq > 0.0) {
+      if (liqF + liqB > 0.0) {
         for (int i = 0; i < 12; i++) {
           float fi = float(i);
           float hx = hash12(vec2(fi, 1.3)), hz = hash12(vec2(fi, 7.1)), hs = hash12(vec2(fi, 3.7));
@@ -653,38 +545,28 @@ void main() {
           vec3 bp = vec3((hx - 0.5) * 0.9, y, (hz - 0.5) * 0.8);
           bp.x += sin(uTime * 2.0 + fi) * 0.015;
           if (dot(bp, bp) > RI * RI * 0.8) continue;
-          vec3 v = bp - ro;
-          float zz = dot(v, fw);
-          vec2 bs = vec2(dot(v, rt), dot(v, up)) / (zz * k);
-          float br = (0.012 + hs * 0.022) / (zz * k);
-          float d = length(uv - bs);
-          float rim = smoothstep(br, br * 0.7, d) - smoothstep(br * 0.7, br * 0.4, d) * 0.6;
-          float hl = smoothstep(br * 0.35, 0.0, length(uv - bs - vec2(-0.3, 0.3) * br));
-          under(C, A, vec3(1.0) * 1.5, clamp(rim * 0.45 + hl * 0.8, 0.0, 1.0));
+          vec2 bs = proj(bp);
+          float br = (0.012 + hs * 0.022) / (dot(bp - ro, gFw) * gK);
+          under(C, A, vec3(1.5), bubble(uv, bs, br) * 0.7);
         }
       }
 
-      // il liquido: colore più profondo dove è più spesso, caustiche sul fondo
-      if (liq > 0.0) {
-        float a = 1.0 - exp(-liq * 2.6);
-        vec3 deep = lc * lc * 0.3;
-        vec3 col = mix(lc * 1.6, deep, 1.0 - exp(-liq * 1.6));
-        vec2 cq = p2.xz * 5.0 + vec2(uTime * 0.25, -uTime * 0.2);
-        cq += vec2(sin(cq.y * 1.3 + uTime), cos(cq.x * 1.1 - uTime * 0.8)) * 0.6;
-        float ca = pow(1.0 - abs(noise2(cq) * 2.0 - 1.0), 6.0) + 0.6 * pow(1.0 - abs(noise2(cq * 1.7 + 3.0) * 2.0 - 1.0), 8.0);
-        col += (lc * 1.4 + 0.3) * ca * endIn * 0.45 * smoothstep(uX.x, -RI * 0.6, p2.y);
-        col *= 0.75 + 0.5 * smoothstep(-RI, uX.x, mix(p1.y, p2.y, 0.5));
-        under(C, A, col, a);
-      }
-      // vetro sul retro
+      // il liquido dietro le cifre, con le caustiche sul fondo e il riverbero delle cifre
+      vec2 cq = p2.xz * 5.0 + vec2(uTime * 0.25, -uTime * 0.2);
+      cq += vec2(sin(cq.y * 1.3 + uTime), cos(cq.x * 1.1 - uTime * 0.8)) * 0.6;
+      float ca = pow(1.0 - abs(noise2(cq) * 2.0 - 1.0), 6.0) + 0.6 * pow(1.0 - abs(noise2(cq * 1.7 + 3.0) * 2.0 - 1.0), 8.0);
+      vec3 extra = (lc * 1.4 + 0.3) * ca * endIn * 0.45 * smoothstep(uX.x, -RI * 0.6, p2.y);
+      extra += lc * txt(proj(p1 + rd2 * max(sPl, 0.0))).b * 0.6;
+      liquidLayer(C, A, liqB, lc, extra, mix(p1.y, p2.y, 0.5));
+
       vec3 nb = -normalize(p2);
       float fb = 0.04 + 0.96 * pow(1.0 - max(dot(-rd2, nb), 0.0), 5.0);
       under(C, A, studio(reflect(rd2, nb)) * 0.7, clamp(fb * 0.6 + 0.04, 0.0, 1.0));
     } else {
-      // dove il vetro è spesso, ai bordi
       under(C, A, studio(rd1) * 0.4 + uA * 0.08, 0.4);
     }
   }
+  if (!drawn) under(C, A, glyphColor(uv, 0.0, lc, 0.0), txt(uv).r);   // cifre fuori dalla sfera
   // ombra colorata sotto l'ampolla: la luce attraversa il liquido
   float tg = (-(RO + 0.02) - ro.y) / rd.y;
   if (tg > 0.0) {
@@ -698,7 +580,9 @@ void main() {
 }
 `;
 
-  const SRC = { planet: PLANET, sunset: SUNSET, blackhole: BLACKHOLE, hourglass: HOURGLASS, orb: ORB };
+  const HOURGLASS = TEXT + HOURGLASS_SRC;
+  const SRC = { liquid: LIQUID, hourglass: HOURGLASS, orb: ORB };
+  const TEXT_STYLES = { liquid: 1, hourglass: 1, orb: 1 };
 
   /* =====================================================================
      Volumi: la sabbia e il liquido scendono al livello giusto
@@ -745,6 +629,7 @@ void main() {
   if (!supported) F.DIAL_STYLES = F.DIAL_STYLES.filter((d) => !d.gl);
 
   let progs = {}, buf = null, lost = false, started = false;
+  let tex = null, texVersion = -2, textOn = false, lastText = '';
   let cssW = 0, cssH = 0;
   let q = 0.75;                    // qualità (frazione dei pixel reali), si adatta da sola
   let time = 0, last = 0, lastDraw = 0, avg = 1 / 60, evalAt = 0, dirty = true, shownStyle = '';
@@ -787,7 +672,7 @@ void main() {
     }
     if (p) {
       p.u = {};
-      ['uRes', 'uTime', 'uFrac', 'uRun', 'uFinal', 'uA', 'uB', 'uX'].forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
+      ['uRes', 'uTime', 'uFrac', 'uRun', 'uFinal', 'uA', 'uB', 'uX', 'uText'].forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
     }
     progs[id] = p;
     return p;
@@ -795,6 +680,8 @@ void main() {
 
   function setup() {
     progs = {};
+    tex = null;
+    texVersion = -2;
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -830,6 +717,7 @@ void main() {
       return [top, bot, flowing, time * 0.1];
     }
     if (style === 'orb') return [orbLevel(st.shown), st.slosh, st.sloshT, 0];
+    if (style === 'liquid') return [-0.859 + st.shown * 1.718, st.slosh, st.sloshT, 0];
     return [0, 0, 0, 0];
   }
 
@@ -840,15 +728,21 @@ void main() {
       st.style = '';
       canvas.style.display = 'none';
       shownStyle = '';
+      document.body.classList.remove('gl-on');
+      setTextOn(false);
       if (typeof F.gl.onfail === 'function') F.gl.onfail(failed);
       return;
     }
+    if (TEXT_STYLES[st.style] && q < 0.6) q = 0.6;
     const dpr = Math.min(2, window.devicePixelRatio || 1) * q;
     const w = Math.max(2, Math.round(cssW * dpr)), h = Math.max(2, Math.round(cssH * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.useProgram(p);
     const u = p.u;
+    const withText = !!TEXT_STYLES[st.style] && bindText();
+    setTextOn(withText);
+    if (withText) gl.uniform1i(u.uText, 0);
     gl.uniform2f(u.uRes, w, h);
     gl.uniform1f(u.uTime, time);
     gl.uniform1f(u.uFrac, st.shown);
@@ -860,6 +754,34 @@ void main() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Carica la forma delle cifre (glyphs.js) come texture, quando cambia. */
+  function bindText() {
+    const v = F.glyphs ? F.glyphs.update() : -1;
+    if (v < 0) return false;
+    gl.activeTexture(gl.TEXTURE0);
+    if (!tex) {
+      tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (v !== texVersion) {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, F.glyphs.canvas);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      texVersion = v;
+    }
+    return true;
+  }
+
+  function setTextOn(on) {
+    if (on === textOn) return;
+    textOn = on;
+    document.body.classList.toggle('gl-text', on);
+  }
+
   function loop(t) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, last ? (t - last) / 1000 : 0.016);
@@ -868,6 +790,8 @@ void main() {
     if (want !== shownStyle) {
       canvas.style.display = want ? '' : 'none';
       shownStyle = want;
+      document.body.classList.toggle('gl-on', !!want);
+      if (!want) setTextOn(false);
       dirty = true;
       if (want && !cssW) { const r = canvas.getBoundingClientRect(); cssW = r.width; cssH = r.height; }
     }
@@ -898,6 +822,10 @@ void main() {
     }
 
     // Da fermo basta mezzo ritmo; con "riduci movimento" si ridisegna solo quando cambia qualcosa.
+    if (TEXT_STYLES[want]) {
+      const el = document.getElementById('time');
+      if (el && el.textContent !== lastText) { lastText = el.textContent; dirty = true; }
+    }
     const gap = still ? 1e9 : (st.running || dragging) ? 0 : 1000 / 30 - 2;
     if (t - lastDraw < gap && !dirty) return;
 
@@ -906,7 +834,8 @@ void main() {
       avg = avg * 0.92 + dt * 0.08;
       if (t - evalAt > 1200) {
         evalAt = t;
-        if (avg > 1 / 42 && q > 0.34) q = Math.max(0.34, q * 0.82);
+        const floor = TEXT_STYLES[st.style] ? 0.6 : 0.34;   // con le cifre nella scena serve nitidezza
+        if (avg > 1 / 42 && q > floor) q = Math.max(floor, q * 0.82);
         else if (avg < 1 / 56 && q < 1) q = Math.min(1, q * 1.08);
       }
     }
@@ -918,7 +847,7 @@ void main() {
   function update(style, frac, elapsed) {
     if (style !== st.style) { st.shown = frac; st.lastFrac = null; dirty = true; }
     st.style = style;
-    if (style === 'orb' && st.lastFrac !== null && Math.abs(frac - st.lastFrac) > 0.02) { st.slosh = Math.min(1, st.slosh + 0.8); st.sloshT = 0; }
+    if ((style === 'orb' || style === 'liquid') && st.lastFrac !== null && Math.abs(frac - st.lastFrac) > 0.02) { st.slosh = Math.min(1, st.slosh + 0.8); st.sloshT = 0; }
     st.lastFrac = frac;
     if (frac !== st.frac) dirty = true;
     st.frac = frac;
