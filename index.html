@@ -89,6 +89,7 @@
                aria-label="Obiettivo della sessione"
                placeholder="Obiettivo: cosa vuoi aver finito?">
         <button type="button" id="projectChip" class="project-chip" hidden></button>
+        <button type="button" id="checkChip" class="check-chip" hidden title="Controlli attivi: Fokus ti chiederà a sorpresa se sei sul tuo obiettivo. Clicca per un controllo adesso." aria-label="Controlli attivi. Clicca per un controllo adesso."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>controlli</span></button>
       </div>
       <div id="resume" class="resume" hidden>
         <span class="resume-label">Riparti da</span>
@@ -108,6 +109,7 @@
           <g id="ticks"></g>
           <circle class="ring-track" cx="170" cy="170" r="140"/>
           <circle id="ringProgress" class="ring-progress" cx="170" cy="170" r="140"/>
+          <circle class="edit-guide" cx="170" cy="170" r="146"/>
           <circle id="ringKnob" class="ring-knob" cx="170" cy="30" r="7"/>
         </svg>
 
@@ -118,6 +120,7 @@
           <div id="modeLabel" class="mode-label">Focus</div>
           <div id="time" class="time" role="timer" aria-live="off">25:00</div>
           <div id="endsAt" class="ends-at">25 minuti</div>
+          <div class="edit-hint" aria-hidden="true">Trascina l’anello</div>
           <div class="breath-label" aria-hidden="true"><span class="in">Inspira</span><span class="out">Espira</span></div>
         </div>
       </div>
@@ -271,13 +274,15 @@
       </div>
       <p class="hint">Fokus ti chiede se ogni attività fa parte del progetto e nelle statistiche ti mostra quanto tempo gli hai dedicato davvero.</p>
       <label class="switch-row">
-        <span><strong>Controlli durante il focus</strong><small>Ogni tanto, in un momento a caso, Fokus ti chiede se sei ancora sul compito. Rispondi con un clic; se sei su un’altra finestra arriva una notifica.</small></span>
+        <span><strong>Controlli durante il focus</strong><small>In momenti a caso Fokus ti chiede se stai lavorando al tuo obiettivo e cosa stai facendo in quel momento. Le risposte finiscono nello storico; se sei su un’altra finestra arriva una notifica.</small></span>
         <input type="checkbox" data-key="checkins"><i class="switch"></i>
       </label>
       <div class="fields">
         <label class="field"><span>Un controllo ogni circa</span>
           <span class="num"><input type="number" id="setCheckinEvery" data-key="checkinEvery" min="5" max="60" inputmode="numeric"><em>min</em></span></label>
+        <button type="button" id="checkinTry" class="chip">Prova un controllo</button>
       </div>
+      <p class="hint" id="checkinStatus"></p>
 
       <h3 class="section-title">I tuoi dati</h3>
       <p class="hint">Lo storico resta in questo browser. Fai un backup o salvalo su GitHub per non perderlo e averlo su più dispositivi.</p>
@@ -401,13 +406,19 @@
   </dialog>
 
   <!-- ============ Dialog: controllo durante il focus ============ -->
-  <dialog id="checkinDialog" class="confirm" aria-labelledby="checkinTitle">
+  <dialog id="checkinDialog" class="confirm checkin" aria-labelledby="checkinTitle">
     <form method="dialog" class="dialog-body center">
-      <h2 id="checkinTitle">Sei ancora sul pezzo?</h2>
+      <h2 id="checkinTitle">Sei sul tuo obiettivo?</h2>
+      <div class="checkin-goal" id="checkinGoal"></div>
       <p id="checkinText"></p>
+      <label class="note checkin-note">
+        <span>In due parole: cosa stai facendo adesso?</span>
+        <input id="checkinNote" type="text" maxlength="100" autocomplete="off" placeholder="es. sto scrivendo il paragrafo 2">
+      </label>
+      <p class="hint small checkin-why" id="checkinWhy">Scrivilo per confermare: così il controllo è vero, non un clic automatico.</p>
       <div class="confirm-actions">
         <button value="off" class="chip">Mi ero distratto</button>
-        <button value="ok" class="ctrl ctrl-main small">Sì, ci sono</button>
+        <button value="ok" id="checkinOk" class="ctrl ctrl-main small" disabled>Sì, ci sono</button>
       </div>
       <p class="hint small" id="checkinLeft"></p>
     </form>

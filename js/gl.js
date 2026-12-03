@@ -36,8 +36,18 @@ uniform vec2 uRes;
 uniform float uTime, uFrac, uRun, uFinal;
 uniform vec3 uA, uB;
 uniform vec4 uX;
+uniform vec4 uT[4];
 #define PI 3.14159265
 #define TAU 6.28318531
+
+// Increspatura di un tocco: T.xy = punto toccato, T.z = secondi dal tocco, T.w = forza.
+// Un treno d'onde che parte con un avvallamento, si allarga e si spegne.
+float rippleH(float d, vec4 T) {
+  if (T.w <= 0.0) return 0.0;
+  float front = T.z * 0.62 + 0.05;
+  float env = T.w * exp(-T.z * 1.3) * exp(-d * 2.2) * smoothstep(front, front - 0.14, d);
+  return -env * cos(d * 34.0 - T.z * 13.0);
+}
 
 // Coordinate del quadrante: 1.0 = raggio del quadrante, y verso l'alto.
 // Il canvas sborda del 10% per lato, quindi arriva a ±1.2.
@@ -336,6 +346,10 @@ float surfY(float x) {
   float damp = 1.0 - 0.75 * clamp(m * 1.4, 0.0, 1.0);          // vicino alle cifre le onde si calmano
   float w = (0.014 * sin(x * 6.5 + t * 1.5) + 0.008 * sin(x * 13.0 - t * 2.2) + 0.004 * sin(x * 27.0 + t * 3.1)) * damp;
   w += uX.y * 0.07 * sin(x * 3.2 - uX.z * 6.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 T = uT[i];
+    w += 0.045 * exp(-max(uX.x - T.y, 0.0) * 2.5) * rippleH(abs(x - T.x), T);   // un tocco in profondità smuove meno la superficie
+  }
   return uX.x + w + 0.075 * m + 0.04 * ms;
 }
 
@@ -359,12 +373,25 @@ void main() {
   liq += lc * Tl.b * 0.7 + vec3(1.0) * Tl.g * 0.08;
   liq *= 1.0 - 0.35 * txt(uv + vec2(-0.018, 0.028)).g;           // ombra delle cifre nel liquido
   liq += (lc * 1.3 + 0.25) * caust(uv * vec2(4.0, 5.0) + vec2(0.0, uTime * 0.15)) * 0.35 * exp(-depth * 1.2);
+
+  // un tocco dentro il liquido: un'onda d'urto che si allarga e piega la luce
+  float rg = 0.0; vec2 rdir = vec2(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 T = uT[i];
+    if (T.w <= 0.0 || T.y > lvl) continue;
+    vec2 dv = uv - T.xy;
+    float d = length(dv);
+    float k = (exp(-pow((d - T.z * 0.5) * 16.0, 2.0)) - 0.6 * exp(-pow((d - T.z * 0.5 + 0.06) * 16.0, 2.0))) * exp(-T.z * 1.7) * T.w;
+    rg += k;
+    rdir += dv / max(d, 1e-3) * k;
+  }
+  liq += (lc * 1.5 + 0.35) * rg * 0.8;
   over(C, A, liq, wet * 0.9);
 
   // le cifre: sotto il pelo del liquido ondeggiano e si ingrandiscono, appena sopra sono bagnate
   vec2 off = vec2(sin(uv.y * 22.0 + uTime * 2.1) * 0.005 + sin(uv.y * 8.0 - uTime * 1.3) * 0.004,
                   cos(uv.x * 17.0 + uTime * 1.8) * 0.004) * wet;
-  vec2 guv = uv * mix(1.0, 0.975, wet) + off;
+  vec2 guv = uv * mix(1.0, 0.975, wet) + off + rdir * 0.03 * wet;
   vec4 T = txt(guv);
   float film = (1.0 - wet) * smoothstep(0.16, 0.0, -depth) * inside;
   vec3 gc = glyphColor(guv, wet, lc, film);
@@ -437,6 +464,7 @@ float surfH(vec2 xz) {
   float t = uTime;
   float h = 0.007 * sin(xz.x * 9.0 + t * 1.7) + 0.005 * sin(xz.y * 11.0 - t * 1.3) + 0.003 * sin((xz.x + xz.y) * 19.0 + t * 2.6);
   h += uX.y * 0.14 * xz.x * cos(uX.z * 5.0) + uX.y * 0.05 * sin(xz.y * 4.0 + uX.z * 7.0);
+  for (int i = 0; i < 4; i++) h += 0.03 * rippleH(length(xz - vec2(uT[i].x * 1.05, 0.0)), uT[i]);   // cerchi dei tocchi
   vec3 sp = vec3(xz.x, uX.x, xz.y);
   float dz = dot(sp, gFw);
   vec4 T = txt(proj(sp));
@@ -636,7 +664,8 @@ void main() {
   const colA = [0.55, 0.36, 0.96], colB = [0.93, 0.29, 0.6];
   const tgtA = colA.slice(), tgtB = colB.slice();
   let colorAt = -1e9;
-  const st = { style: '', frac: 1, shown: 1, running: false, run: 0, slosh: 0, sloshT: 0, lastFrac: null };
+  const st = { style: '', frac: 1, shown: 1, running: false, run: 0, slosh: 0, sloshT: 0, sloshDir: 1, lastFrac: null, rot: 0, spin: 0, touches: [], lastMove: 0 };
+  const touchBuf = new Float32Array(16);
 
   const probe = document.createElement('canvas').getContext('2d');
   function parseColor(str, out) {
@@ -673,6 +702,7 @@ void main() {
     if (p) {
       p.u = {};
       ['uRes', 'uTime', 'uFrac', 'uRun', 'uFinal', 'uA', 'uB', 'uX', 'uText'].forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
+      p.u.uT = gl.getUniformLocation(p, 'uT[0]');
     }
     progs[id] = p;
     return p;
@@ -714,10 +744,10 @@ void main() {
       const top = hgY(f * HG_FULL);
       const bot = -hgY(hgCum[HG_N] - (1 - f) * HG_FULL);
       const flowing = st.running && f > 0.0005 && f < 0.9995 ? 1 : 0;
-      return [top, bot, flowing, time * 0.1];
+      return [top, bot, flowing, st.rot];
     }
-    if (style === 'orb') return [orbLevel(st.shown), st.slosh, st.sloshT, 0];
-    if (style === 'liquid') return [-0.859 + st.shown * 1.718, st.slosh, st.sloshT, 0];
+    if (style === 'orb') return [orbLevel(st.shown), st.slosh * st.sloshDir, st.sloshT, 0];
+    if (style === 'liquid') return [-0.859 + st.shown * 1.718, st.slosh * st.sloshDir, st.sloshT, 0];
     return [0, 0, 0, 0];
   }
 
@@ -751,6 +781,11 @@ void main() {
     gl.uniform3fv(u.uA, colA);
     gl.uniform3fv(u.uB, colB);
     gl.uniform4fv(u.uX, uniforms(st.style));
+    if (u.uT) {
+      touchBuf.fill(0);
+      st.touches.forEach((tc, i) => { touchBuf.set([tc.x, tc.y, tc.t, tc.w], i * 4); });
+      gl.uniform4fv(u.uT, touchBuf);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -807,6 +842,22 @@ void main() {
     if (st.shown !== before) dirty = true;
     st.slosh *= Math.exp(-dt * 1.1);
     st.sloshT += dt;
+    if (st.kick > 0) {                                // la spinta del dito arriva in un attimo, non di colpo
+      const k = Math.min(st.kick, dt * 4);
+      st.slosh = Math.min(1, st.slosh + k);
+      st.kick -= k;
+      dirty = true;
+    }
+    if (!still) {
+      st.rot += dt * (0.1 + st.spin);                 // la clessidra gira piano; spinta col dito, di più
+      st.spin *= Math.exp(-dt * 0.8);
+      if (Math.abs(st.spin) > 0.005) dirty = true;
+      if (st.touches.length) {
+        st.touches.forEach((tc) => { tc.t += dt; });
+        st.touches = st.touches.filter((tc) => tc.t < 3.5);
+        dirty = true;
+      }
+    }
 
     if (t - colorAt > 250) {
       const cs = getComputedStyle(document.body);
@@ -854,5 +905,37 @@ void main() {
     st.running = document.body.classList.contains('running');
   }
 
-  F.gl = { supported, init, update, has: (id) => supported && id in SRC, onfail: null };
+  /**
+   * Il dito sulla scena (x, y nel viewBox 340×340 del quadrante).
+   * Liquido e Ampolla: il liquido si increspa dove lo tocchi e ondeggia; un dito che scorre lo agita.
+   * Clessidra: un tocco la fa girare su se stessa, dal lato in cui la spingi.
+   */
+  function poke(style, x, y, kind, vx = 0, vy = 0) {
+    if (!supported || style !== st.style || !SRC[style] || reduce.matches) return;
+    const ux = (x - 170) / 170, uy = (170 - y) / 170;
+    if (style === 'hourglass') {
+      if (kind === 'tap') st.spin += ux >= 0 ? -2.4 : 2.4;
+      else st.spin = Math.max(-7, Math.min(7, st.spin - vx / 170 * 0.06));
+      dirty = true;
+      return;
+    }
+    const now = performance.now();
+    if (kind === 'move') {
+      if (now - st.lastMove < 90) return;
+      st.lastMove = now;
+    }
+    const speed = Math.hypot(vx, vy) / 170;
+    const w = kind === 'tap' ? 1 : Math.min(0.75, 0.2 + speed * 0.2);
+    st.touches.push({ x: ux, y: uy, t: 0, w });
+    if (st.touches.length > 4) st.touches.shift();
+    const push = kind === 'tap' ? (style === 'orb' ? 0.7 : 0.25) : Math.min(style === 'orb' ? 0.2 : 0.12, speed * 0.03);
+    if (push > 0.01) {
+      // dalla quiete l'ondeggiamento parte con la spinta del dito; se già ondeggia, la spinta si somma
+      if (st.slosh < 0.05) { st.sloshT = 0; st.sloshDir = (kind === 'tap' ? ux : vx) >= 0 ? 1 : -1; }
+      st.kick = Math.min(1, (st.kick || 0) + push);
+    }
+    dirty = true;
+  }
+
+  F.gl = { supported, init, update, poke, has: (id) => supported && id in SRC, onfail: null };
 })(window.Fokus);

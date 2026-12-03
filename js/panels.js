@@ -91,6 +91,15 @@
     return ` · <span title="${c.ok || 0} sul pezzo, ${c.off || 0} distrazioni, ${c.missed || 0} senza risposta">controlli ${c.ok || 0}/${n}</span>`;
   }
 
+  /** Le risposte ai controlli: minuto, esito e cosa stavi facendo. */
+  function checksLog(e) {
+    const log = e.checks && e.checks.log;
+    if (!log || !log.length) return '';
+    const mark = { ok: '✓', off: '✕', missed: '…' };
+    const word = { ok: '', off: 'distratto', missed: 'nessuna risposta' };
+    return `<span class="h-checks">${log.map((x) => `<span class="${x.a}"><b>${x.m}′ ${mark[x.a] || ''}</b> ${escapeHtml(x.t || word[x.a] || '')}</span>`).join('')}</span>`;
+  }
+
   /** Disegna lo storico filtrato. Restituisce true se ci sono altre voci da mostrare. */
   function history(state, query = '', limit = 60) {
     const q = query.trim().toLowerCase();
@@ -127,6 +136,7 @@
             ${e.intention ? `<span class="h-intent">◎ ${escapeHtml(e.intention)}</span>` : ''}
             ${e.note ? `<span class="h-note">↪ ${escapeHtml(e.note)}</span>` : ''}
             <span class="h-meta">${status}${e.pauses ? ` · ${e.pauses} ${e.pauses === 1 ? 'pausa' : 'pause'}` : ''}${e.distractions ? ` · ${e.distractions} ${e.distractions === 1 ? 'distrazione' : 'distrazioni'}` : ''}${projectMeta(e)}${checksMeta(e)}</span>
+            ${checksLog(e)}
           </div>
           ${o ? `<span class="h-outcome ${e.outcome}" title="${o[1]}">${o[0]}</span>` : ''}
         </li>`;

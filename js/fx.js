@@ -272,8 +272,9 @@
       if (p.age >= p.life) continue;
 
       if (p.kind === 'bubble') {
-        if (p.y <= surface + p.size) {             // arriva in superficie: piccolo luccichio
-          add({ kind: 'spark', x: p.x, y: surface, vx: (rnd() - 0.5) * 10, vy: -6, life: 0.35, size: 0.8 + p.size * 0.3, color: '#ffffff', drag: 2 });
+        const top = p.surface !== undefined ? p.surface : surface;
+        if (p.y <= top + p.size) {                 // arriva in superficie: piccolo luccichio
+          add({ kind: 'spark', x: p.x, y: top, vx: (rnd() - 0.5) * 10, vy: -6, life: 0.35, size: 0.8 + p.size * 0.3, color: '#ffffff', drag: 2 });
           continue;
         }
         p.vy -= 6 * dt;                            // accelera salendo
@@ -287,6 +288,35 @@
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, Math.max(0.4, p.size * 0.28), 0, TAU); ctx.fill();
+      } else if (p.kind === 'ripple') {              // anello che si allarga dal punto toccato
+        const k = p.age / p.life;
+        const r = p.r0 + (p.r1 - p.r0) * (1 - (1 - k) ** 2.2);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.width * (1 - k * 0.6);
+        ctx.globalAlpha = (1 - k) ** 1.5 * p.alpha;
+        if (p.flat) {                               // sul pelo del liquido: un'ellisse schiacciata
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.22, 0, 0, TAU); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke();
+        }
+      } else if (p.kind === 'drop') {                // goccia o granello che vola e ricade
+        p.vy += (p.g || 260) * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.floor !== undefined && p.vy > 0 && p.y >= p.floor) {
+          if (p.splash) add({ kind: 'ripple', x: p.x, y: p.floor, r0: 1, r1: 7 + p.size * 3, life: 0.5, width: 0.8, alpha: 0.6, color: '#ffffff', flat: true });
+          continue;
+        }
+        const k = p.age / p.life;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = (k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2) * (p.alpha || 0.9);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill();
+        if (p.shine) {
+          ctx.globalAlpha *= 0.9;
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(p.x - p.size * 0.3, p.y - p.size * 0.3, p.size * 0.35, 0, TAU); ctx.fill();
+        }
       } else if (p.kind === 'glint') {               // luccichio sulle cifre
         const k = p.age / p.life;
         const a = Math.sin(Math.PI * Math.min(1, k));
@@ -397,5 +427,124 @@
     st.running = document.body.classList.contains('running');
   }
 
-  F.fx = { init, update };
+  /* ---------- Al tocco ----------
+   * Ogni stile risponde a modo suo al dito (x, y nel viewBox del quadrante):
+   * il liquido schizza e fa bolle, la clessidra sputa granelli di sabbia,
+   * i petali perdono polline e qualche petalo, le orbite si riempiono di polvere di stelle,
+   * l'anello manda scintille e un'onda di luce.
+   */
+  let lastMoveAt = 0;
+  function burst(x, y, n, opts) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU, sp = opts.speed * (0.35 + rnd() * 0.65);
+      add({
+        kind: 'spark', x, y, vx: Math.cos(a) * sp + (opts.vx || 0), vy: Math.sin(a) * sp + (opts.vy || 0) - (opts.up || 0),
+        life: opts.life * (0.6 + rnd() * 0.6), size: opts.size * (0.5 + rnd()), color: opts.colors[i % opts.colors.length],
+        drag: opts.drag || 2.2, twinkle: opts.twinkle,
+      });
+    }
+  }
+
+  function poke(style, x, y, kind, vx = 0, vy = 0) {
+    if (!canvas || reduce.matches) return;
+    const tap = kind === 'tap';
+    const now = performance.now();
+    if (!tap) {                                   // il dito che scorre: non più di ~30 effetti al secondo
+      if (now - lastMoveAt < 33) return;
+      lastMoveAt = now;
+    }
+    const speed = Math.min(900, Math.hypot(vx, vy));
+    const ring = (r1, alpha = 0.7, color = colorB, width = 1.6) => add({ kind: 'ripple', x, y, r0: 2, r1, life: 0.9, width, alpha, color });
+
+    if (style === 'liquid' || style === 'orb') {
+      const R = style === 'orb' ? 128 : 146;
+      if (Math.hypot(x - C, y - C) > R) return;
+      // pelo del liquido sullo schermo (per l'ampolla, in prospettiva, è una stima)
+      const surface = style === 'orb' ? C + 112 - st.frac * 226 : C + 146 - st.frac * 292;
+      const inLiquid = y > surface + 4;
+      if (inLiquid) {
+        // bolle che si staccano dal dito e salgono
+        const n = tap ? 7 + Math.round(rnd() * 5) : Math.min(4, 1 + Math.round(speed / 200));
+        for (let i = 0; i < n; i++) {
+          const bx = x + (rnd() - 0.5) * (tap ? 16 : 8);
+          add({
+            kind: 'bubble', x: bx, x0: bx, y: y + (rnd() - 0.5) * 10, vx: 0, vy: -(14 + rnd() * 34),
+            life: 10, size: 0.8 + rnd() ** 2 * (tap ? 4.2 : 2.6), phase: rnd() * TAU, wob: 1.5 + rnd() * 3.5, surface,
+          });
+        }
+        if (tap) ring(26, 0.35, '#ffffff', 1.1);
+      } else if (style === 'orb' && tap) ring(30, 0.4, '#ffffff', 1);
+      if (style === 'liquid' && (!inLiquid || y - surface < 40)) {
+        // vicino al pelo del liquido: schizzi che ricadono e cerchi sulla superficie
+        const n = tap ? 9 + Math.round(rnd() * 6) : Math.min(6, Math.round(speed / 120));
+        for (let i = 0; i < n; i++) {
+          const a = -Math.PI / 2 + (rnd() - 0.5) * 1.5;
+          const sp = (tap ? 70 : 40 + speed * 0.12) * (0.5 + rnd() * 0.8);
+          add({
+            kind: 'drop', x: x + (rnd() - 0.5) * 8, y: surface - 1, vx: Math.cos(a) * sp + vx * 0.05, vy: Math.sin(a) * sp,
+            g: 300, life: 2, size: 0.8 + rnd() * 1.8, color: rnd() < 0.5 ? colorB : colorA, alpha: 0.95, shine: true, floor: surface, splash: true,
+          });
+        }
+        if (tap) {
+          add({ kind: 'ripple', x, y: surface, r0: 3, r1: 60, life: 1.3, width: 1.4, alpha: 0.55, color: '#ffffff', flat: true });
+          add({ kind: 'ripple', x, y: surface, r0: 2, r1: 34, life: 1.0, width: 1, alpha: 0.45, color: colorB, flat: true });
+        }
+      }
+      return;
+    }
+
+    if (style === 'hourglass') {
+      // granelli di sabbia che saltano via dal vetro
+      const n = tap ? 14 : 3;
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (rnd() - 0.5) * 2.2;
+        const sp = (tap ? 60 : 30) * (0.4 + rnd());
+        add({
+          kind: 'drop', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 240, life: 0.9 + rnd() * 0.6,
+          size: 0.5 + rnd() * 0.9, color: rnd() < 0.6 ? '#e8c58f' : '#fff1d2', alpha: 0.9,
+        });
+      }
+      if (tap) ring(30, 0.35, '#ffffff', 1);
+      return;
+    }
+
+    if (style === 'bloom') {
+      burst(x, y, tap ? 16 : 3, { speed: tap ? 60 : 25, life: 2.2, size: 1, colors: [colorB, '#fff6d8'], drag: 1.2, up: 10, twinkle: true, vx: vx * 0.05, vy: vy * 0.05 });
+      if (tap && Math.hypot(x - C, y - C) > 60) {
+        // un petalo si stacca dove hai toccato
+        const n = 1 + (rnd() < 0.4 ? 1 : 0);
+        for (let i = 0; i < n; i++) {
+          add({
+            kind: 'petal', x: x + (rnd() - 0.5) * 12, y, vx: (x - C) * 0.2 + (rnd() - 0.5) * 20, vy: -18 - rnd() * 10,
+            rot: Math.atan2(y - C, x - C) + Math.PI / 2, spin: (rnd() - 0.5) * 3, life: 5, size: 0.55 + rnd() * 0.25, phase: rnd() * TAU,
+          });
+        }
+      }
+      return;
+    }
+
+    if (style === 'orbit') {
+      burst(x, y, tap ? 22 : 4, { speed: tap ? 90 : 30, life: 1.6, size: 0.9, colors: ['#ffffff', colorB, colorA], drag: 1.1, twinkle: true, vx: vx * 0.08, vy: vy * 0.08 });
+      if (tap) {
+        ring(44, 0.5, '#ffffff', 1);
+        // una stella cadente parte dal dito
+        const a = (200 + rnd() * 50) * Math.PI / 180, sp = 260 + rnd() * 120;
+        add({ kind: 'star', x, y, vx: Math.cos(a) * sp, vy: -Math.sin(a) * sp, life: 0.6, size: 1.3 });
+      }
+      return;
+    }
+
+    // Essenziale, Anello, Segmenti: scintille e un'onda di luce
+    const minimal = style === 'minimal';
+    burst(x, y, tap ? (minimal ? 8 : 18) : 3, {
+      speed: tap ? 110 : 40, life: 0.9, size: minimal ? 0.7 : 1.1, colors: minimal ? ['#ffffff'] : [colorA, colorB, '#ffffff'],
+      drag: 2.4, vx: vx * 0.1, vy: vy * 0.1,
+    });
+    if (tap) {
+      ring(minimal ? 40 : 56, minimal ? 0.4 : 0.75, minimal ? '#ffffff' : colorB, minimal ? 1 : 1.8);
+      if (!minimal) ring(30, 0.4, colorA, 1.2);
+    }
+  }
+
+  F.fx = { init, update, poke };
 })(window.Fokus);
