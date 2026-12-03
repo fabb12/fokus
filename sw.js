@@ -3,7 +3,7 @@
  * I file dell'app vengono serviti dalla cache e aggiornati in background
  * (stale-while-revalidate). Le chiamate a GitHub non passano mai dalla cache.
  */
-const CACHE = 'fokus-v10';
+const CACHE = 'fokus-v11';
 const ASSETS = [
   './',
   'index.html',
@@ -25,6 +25,7 @@ const ASSETS = [
   'js/panels.js',
   'js/dials.js',
   'js/fx.js',
+  'js/gl.js',
   'js/app.js',
 ];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
