@@ -141,7 +141,9 @@
       litTicks = lit;
     }
 
-    F.dials.render(dialStyle(), frac, Math.max(0, (duration - remaining) / 1000));
+    const elapsedS = Math.max(0, (duration - remaining) / 1000);
+    F.dials.render(dialStyle(), frac, elapsedS);
+    F.fx.update(dialStyle(), frac, elapsedS);
 
     el.top.style.width = `${(1 - frac) * 100}%`;
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
@@ -1500,6 +1502,7 @@
 
   buildTicks();
   F.dials.build($('.ring'));
+  F.fx.init($('.dial'));
   el.body.dataset.dial = dialStyle();
   buildDialStyles();
   buildThemes();
