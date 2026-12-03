@@ -44,9 +44,52 @@
     $('#taskList').innerHTML = rows.length
       ? rows.map(([t, m]) => `<li><span>${escapeHtml(t)}</span><span>${m} min</span></li>`).join('')
       : '<li class="empty">Nessuna sessione completata oggi. Il primo cerchio è il più difficile!</li>';
+
+    project(state, today);
+  }
+
+  /* ---------- Progetto principale e controlli ---------- */
+
+  function project(state, today) {
+    const name = (state.settings.mainProject || '').trim();
+    const { checks } = F.insights.habits(state);
+    const asked = checks.ok + checks.off + checks.missed;
+    const box = $('#projectStats');
+    box.hidden = !name && !asked;
+    if (box.hidden) return;
+
+    const mins = today.list.filter((e) => e.onProject === true).reduce((s, e) => s + e.actual, 0);
+    $('#projectName').textContent = name ? `«${name}»` : '';
+    $('#projectGrid').innerHTML = `
+      <div class="stat"><b>${name ? mins : '–'}</b><span>minuti sul progetto oggi</span></div>
+      <div class="stat"><b>${name && today.minutes ? pct(mins / today.minutes) : '–'}</b><span>del focus di oggi</span></div>
+      <div class="stat"><b>${asked ? pct(checks.ok / asked) : '–'}</b><span>«ci sono» ai controlli (30 giorni)</span></div>`;
+
+    let hint;
+    if (!asked) hint = 'Durante il focus Fokus ti chiederà, ogni tanto, se sei ancora sul compito.';
+    else {
+      hint = `Su ${asked} ${asked === 1 ? 'controllo' : 'controlli'}: ${checks.ok} sul pezzo, ${checks.off} ${checks.off === 1 ? 'distrazione' : 'distrazioni'}, ${checks.missed} senza risposta.`;
+      if (checks.off + checks.missed > checks.ok) hint += ' Prova sessioni più brevi o chiudi le app che ti distraggono prima di iniziare.';
+    }
+    if (!name) hint += ' Imposta un progetto principale per vedere quanto tempo gli dedichi.';
+    $('#projectHint').textContent = hint;
   }
 
   /* ---------- Storico ---------- */
+
+  function projectMeta(e) {
+    if (!e.project || typeof e.onProject !== 'boolean') return '';
+    return e.onProject
+      ? ` · <span class="h-project">◆ ${escapeHtml(e.project)}</span>`
+      : ' · fuori progetto';
+  }
+
+  function checksMeta(e) {
+    const c = e.checks;
+    const n = c ? (c.ok || 0) + (c.off || 0) + (c.missed || 0) : 0;
+    if (!n) return '';
+    return ` · <span title="${c.ok || 0} sul pezzo, ${c.off || 0} distrazioni, ${c.missed || 0} senza risposta">controlli ${c.ok || 0}/${n}</span>`;
+  }
 
   /** Disegna lo storico filtrato. Restituisce true se ci sono altre voci da mostrare. */
   function history(state, query = '', limit = 60) {
@@ -83,7 +126,7 @@
             <strong>${escapeHtml(e.task)}</strong>
             ${e.intention ? `<span class="h-intent">◎ ${escapeHtml(e.intention)}</span>` : ''}
             ${e.note ? `<span class="h-note">↪ ${escapeHtml(e.note)}</span>` : ''}
-            <span class="h-meta">${status}${e.pauses ? ` · ${e.pauses} ${e.pauses === 1 ? 'pausa' : 'pause'}` : ''}${e.distractions ? ` · ${e.distractions} ${e.distractions === 1 ? 'distrazione' : 'distrazioni'}` : ''}</span>
+            <span class="h-meta">${status}${e.pauses ? ` · ${e.pauses} ${e.pauses === 1 ? 'pausa' : 'pause'}` : ''}${e.distractions ? ` · ${e.distractions} ${e.distractions === 1 ? 'distrazione' : 'distrazioni'}` : ''}${projectMeta(e)}${checksMeta(e)}</span>
           </div>
           ${o ? `<span class="h-outcome ${e.outcome}" title="${o[1]}">${o[0]}</span>` : ''}
         </li>`;

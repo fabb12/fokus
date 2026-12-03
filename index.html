@@ -88,6 +88,7 @@
         <input id="intentInput" class="intent-input" type="text" maxlength="100" autocomplete="off"
                aria-label="Obiettivo della sessione"
                placeholder="Obiettivo: cosa vuoi aver finito?">
+        <button type="button" id="projectChip" class="project-chip" hidden></button>
       </div>
       <div id="resume" class="resume" hidden>
         <span class="resume-label">Riparti da</span>
@@ -263,6 +264,21 @@
         <input type="checkbox" data-key="notify"><i class="switch"></i>
       </label>
 
+      <h3 class="section-title">Restare sul progetto</h3>
+      <div class="fields">
+        <label class="field wide"><span>Progetto principale</span>
+          <input type="text" id="setProject" class="text" maxlength="60" placeholder="es. Tesi di laurea" autocomplete="off"></label>
+      </div>
+      <p class="hint">Fokus ti chiede se ogni attività fa parte del progetto e nelle statistiche ti mostra quanto tempo gli hai dedicato davvero.</p>
+      <label class="switch-row">
+        <span><strong>Controlli durante il focus</strong><small>Ogni tanto, in un momento a caso, Fokus ti chiede se sei ancora sul compito. Rispondi con un clic; se sei su un’altra finestra arriva una notifica.</small></span>
+        <input type="checkbox" data-key="checkins"><i class="switch"></i>
+      </label>
+      <div class="fields">
+        <label class="field"><span>Un controllo ogni circa</span>
+          <span class="num"><input type="number" id="setCheckinEvery" data-key="checkinEvery" min="5" max="60" inputmode="numeric"><em>min</em></span></label>
+      </div>
+
       <h3 class="section-title">I tuoi dati</h3>
       <p class="hint">Lo storico resta in questo browser. Fai un backup o salvalo su GitHub per non perderlo e averlo su più dispositivi.</p>
       <div class="data-actions">
@@ -341,6 +357,12 @@
 
         <h3 class="section-title">Oggi ti sei concentrato su</h3>
         <ul class="task-list" id="taskList"></ul>
+
+        <div id="projectStats" hidden>
+          <h3 class="section-title">Sul progetto <small id="projectName"></small></h3>
+          <div class="stat-grid" id="projectGrid"></div>
+          <p class="hint" id="projectHint"></p>
+        </div>
       </section>
 
       <section class="tab-panel" data-panel="history" hidden>
@@ -375,6 +397,19 @@
         <button type="button" id="distractCancel" class="chip">Annulla</button>
         <button value="ok" class="ctrl ctrl-main small">Annota e torna al lavoro</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Dialog: controllo durante il focus ============ -->
+  <dialog id="checkinDialog" class="confirm" aria-labelledby="checkinTitle">
+    <form method="dialog" class="dialog-body center">
+      <h2 id="checkinTitle">Sei ancora sul pezzo?</h2>
+      <p id="checkinText"></p>
+      <div class="confirm-actions">
+        <button value="off" class="chip">Mi ero distratto</button>
+        <button value="ok" class="ctrl ctrl-main small">Sì, ci sono</button>
+      </div>
+      <p class="hint small" id="checkinLeft"></p>
     </form>
   </dialog>
 
@@ -441,7 +476,7 @@
       <h2 id="confirmTitle">Sei sicuro?</h2>
       <p id="confirmText"></p>
       <div class="confirm-actions">
-        <button value="cancel" class="chip">Annulla</button>
+        <button value="cancel" id="confirmCancel" class="chip">Annulla</button>
         <button value="ok" id="confirmOk" class="ctrl ctrl-main small">Conferma</button>
       </div>
     </form>
