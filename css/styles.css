@@ -383,7 +383,6 @@ dialog.confirm { width: min(92vw, 380px); }
   .header-actions { gap: 6px; }
   .icon-btn { width: 38px; height: 38px; border-radius: 12px; }
   .icon-btn svg { width: 18px; height: 18px; }
-  .ambients { grid-template-columns: 1fr; }
   .gh-fields { grid-template-columns: 1fr; }
   .mode-tab { font-size: 13px; }
   .ctrl-main { min-width: 150px; height: 60px; padding: 0 26px; }
@@ -581,9 +580,17 @@ dialog.wide { width: min(94vw, 560px); }
 #habits .stat span { display: block; line-height: 1.35; }
 
 /* Suoni d'ambiente */
-.ambients { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 10px; }
+.ambients {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 10px;
+  max-height: min(52vh, 460px); overflow-y: auto; padding-right: 4px; overscroll-behavior: contain;
+}
+.amb-group {
+  grid-column: 1 / -1; margin: 10px 0 0; font-size: 11px; font-weight: 600;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--faint);
+}
+.amb-group:first-child { margin-top: 0; }
 .ambient {
-  display: flex; flex-direction: column; gap: 3px; padding: 14px; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; text-align: left; cursor: pointer;
   border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
   transition: border-color .2s, background .2s;
 }
@@ -749,3 +756,24 @@ body[data-dial="bloom"] .ends-at, body[data-dial="bloom"] .mode-label { font-siz
   .wave, .bubble, .star, .pollen, .flower, .seg.head { animation: none !important; }
   .orb { transition: none; }
 }
+
+/* ---------- Spostare il tempo ---------- */
+.ring { touch-action: none; }
+.ring.grab { cursor: grab; }
+body.dragging-dial, body.dragging-dial .ring { cursor: grabbing; user-select: none; }
+body.dragging-dial :is(.ring-progress, .orbit-arc, .liq-level, .petal, .petal-vein, .seg) { transition: none !important; }
+.ring-knob { transition: opacity .3s, r .2s; }
+.ring.grab .ring-knob, body.dragging-dial .ring-knob { r: 10; }
+
+.adjust { display: flex; align-items: center; gap: 6px; margin-top: -4px; }
+.adjust button {
+  min-width: 44px; height: 32px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+  font: 600 13px var(--display); font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s, transform .15s;
+}
+.adjust button:hover { color: var(--text); border-color: color-mix(in srgb, var(--a) 60%, transparent); background: var(--surface-2); }
+.adjust button:active { transform: scale(.94); }
+.adjust-hint { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 0 2px; }
+body.zen .adjust { opacity: 0; transition: opacity .3s; }
+body.zen .timer:hover .adjust, body.zen .adjust:focus-within { opacity: 1; }
