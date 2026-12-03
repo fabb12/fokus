@@ -144,6 +144,7 @@
     const elapsedS = Math.max(0, (duration - remaining) / 1000);
     F.dials.render(dialStyle(), frac, elapsedS);
     F.fx.update(dialStyle(), frac, elapsedS);
+    F.gl.update(dialStyle(), frac, elapsedS);
 
     el.top.style.width = `${(1 - frac) * 100}%`;
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
@@ -981,7 +982,7 @@
     $('#dialStyles').innerHTML = F.DIAL_STYLES.map((d) => `
       <button type="button" class="dial-style" role="radio" data-dial="${d.id}" title="${esc(d.hint)}">
         ${F.dials.preview(d.id)}
-        <span>${esc(d.name)}</span>
+        <span>${esc(d.name)}</span>${d.gl ? '<em class="tag-3d">3D</em>' : ''}
       </button>`).join('');
   }
 
@@ -1547,6 +1548,9 @@
   buildTicks();
   F.dials.build($('.ring'));
   F.fx.init($('.dial'));
+  F.gl.init($('.dial'));
+  // Se la scheda grafica non riesce a disegnare uno stile 3D, si torna all'anello.
+  F.gl.onfail = () => { applyDialStyle('classic'); toast('Questo stile 3D non è supportato qui: torno all’anello'); };
   el.body.dataset.dial = dialStyle();
   buildDialStyles();
   buildThemes();

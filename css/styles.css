@@ -888,3 +888,32 @@ body:not(.running) .sway { animation-duration: 9s !important; }
   .install-btn span { display: none; }
 }
 body.zen .install-btn { display: none; }
+
+/* ==========================================================================
+   Stili 3D (WebGL, vedi gl.js): la scena è un canvas sotto l'SVG del quadrante,
+   che resta sopra solo per trascinare il tempo.
+   ========================================================================== */
+.gl { position: absolute; inset: -10%; width: 120%; height: 120%; pointer-events: none; }
+.dial-style { position: relative; }
+.tag-3d {
+  position: absolute; top: 6px; right: 7px;
+  font: 700 9px/1 var(--font); font-style: normal; letter-spacing: .08em;
+  padding: 3px 5px; border-radius: 6px; color: #fff;
+  background: linear-gradient(135deg, var(--a), var(--b));
+}
+
+body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="hourglass"], [data-dial="orb"]) .dial-center {
+  filter: drop-shadow(0 2px 10px rgba(0,0,0,.75)) drop-shadow(0 0 2px rgba(0,0,0,.6));
+}
+body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="hourglass"], [data-dial="orb"]) :is(.mode-label, .ends-at) { color: var(--text); }
+body:is([data-dial="planet"], [data-dial="sunset"], [data-dial="blackhole"], [data-dial="orb"]) .time { font-size: 20cqi; font-weight: 500; }
+body:is([data-dial="sunset"], [data-dial="hourglass"], [data-dial="orb"]) .dial::before { opacity: .08; }
+body[data-dial="blackhole"] .dial::before { opacity: .22; }
+
+/* Clessidra: il tempo va sotto, per lasciare vedere la sabbia che scende */
+body[data-dial="hourglass"] .dial-center { justify-content: flex-end; padding-bottom: 1%; }
+body[data-dial="hourglass"] .mode-label { display: none; }
+body[data-dial="hourglass"] .time { font-size: 13cqi; font-weight: 600; margin: 0; }
+body[data-dial="hourglass"] .ends-at { font-size: clamp(10px, 3cqi, 13px); }
+body[data-dial="hourglass"] .breath-label { display: none; }
+body[data-dial="hourglass"] .breath { opacity: 0 !important; }

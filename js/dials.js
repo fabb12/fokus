@@ -17,6 +17,12 @@
     { id: 'orbit',    name: 'Orbite',     hint: 'Un piccolo sistema solare: un pianeta segna i secondi, una luna gira veloce.' },
     { id: 'liquid',   name: 'Liquido',    hint: 'Il quadrante è un’ampolla che si svuota piano, con le sue bollicine.' },
     { id: 'bloom',    name: 'Fioritura',  hint: 'Dodici petali che si chiudono man mano che il tempo passa.' },
+    // Scene 3D realistiche, disegnate in WebGL (vedi gl.js)
+    { id: 'planet',    name: 'Pianeta',   gl: true, hint: 'Un pianeta in 3D con continenti, nuvole e atmosfera: il suo anello si spegne col passare del tempo.' },
+    { id: 'sunset',    name: 'Orizzonte', gl: true, hint: 'Il mare al tramonto: il sole scende e tocca l’acqua allo scadere, poi spuntano le stelle.' },
+    { id: 'blackhole', name: 'Buco nero', gl: true, hint: 'Un disco di gas incandescente piegato dalla gravità: la parte accesa è il tempo che resta.' },
+    { id: 'hourglass', name: 'Clessidra', gl: true, hint: 'Vetro, legno e sabbia vera che scende: il volume della sabbia è il tempo che resta.' },
+    { id: 'orb',       name: 'Ampolla',   gl: true, hint: 'Una sfera di vetro con un liquido luminoso che cala piano, tra riflessi, caustiche e bollicine.' },
   ];
 
   const pt = (r, deg) => {
@@ -263,6 +269,16 @@
         }
         return `<svg ${v}>${s}<circle cx="20" cy="20" r="5" class="pv-faint" stroke-width="1"/></svg>`;
       }
+      case 'planet':
+        return `<svg ${v}><ellipse cx="20" cy="21" rx="18" ry="7" class="pv-faint" stroke-width="2.2" transform="rotate(-8 20 21)"/><circle cx="20" cy="20" r="8.5" class="pv-fill"/><path d="M11.5 18 A8.5 8.5 0 0 1 28.5 18" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/><path d="M2.2 23.4 A18 7 -8 0 0 37.6 18.4" class="pv-grad" stroke-width="2.2" transform="rotate(-8 20 21)"/></svg>`;
+      case 'sunset':
+        return `<svg ${v}><circle cx="20" cy="20" r="17" class="pv-faint" stroke-width="1.4"/><path d="M20 3 A17 17 0 1 1 4 26" class="pv-grad" stroke-width="1.6"/><path d="M14 23 A6 6 0 0 1 26 23 Z" class="pv-fill"/><path d="M5 23 H35 M11 27 H29 M15 31 H25" class="pv-ink" stroke-width="1"/></svg>`;
+      case 'blackhole':
+        return `<svg ${v}><ellipse cx="20" cy="22" rx="18" ry="4.5" class="pv-faint" stroke-width="2"/><path d="M8 19 A12 12 0 0 1 32 19" class="pv-grad" stroke-width="2.4"/><path d="M2 22 A18 4.5 0 0 0 38 22" class="pv-grad" stroke-width="2.4"/><circle cx="20" cy="20" r="6.5" fill="#000" stroke="rgba(255,255,255,.5)" stroke-width=".8"/></svg>`;
+      case 'hourglass':
+        return `<svg ${v}><path d="M8 4 H32 M8 36 H32" class="pv-ink" stroke-width="2"/><path d="M11 5 C11 14 18 17 19.2 20 C18 23 11 26 11 35 H29 C29 26 22 23 20.8 20 C22 17 29 14 29 5 Z" class="pv-faint" stroke-width="1.2"/><path d="M14 13 H26 C24 16.5 21 18 20 20 C19 18 16 16.5 14 13 Z" class="pv-fill"/><path d="M13 34 C15 29 18 27.5 20 27 C22 27.5 25 29 27 34 Z" class="pv-fill"/><path d="M20 20 V27" class="pv-grad" stroke-width="1"/></svg>`;
+      case 'orb':
+        return `<svg ${v}><circle cx="20" cy="20" r="16" class="pv-faint" stroke-width="1.4"/><path d="M4.6 23 Q12 21 20 23 T35.4 23 A16 16 0 0 1 4.6 23 Z" class="pv-fill"/><path d="M10 12 A11 11 0 0 1 17 7" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="29" r="1.1" class="pv-dot"/><circle cx="24" cy="27" r=".8" class="pv-dot"/></svg>`;
       default: return '';
     }
   }
