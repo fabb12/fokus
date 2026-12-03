@@ -59,6 +59,7 @@
     ambient: $('#ambientDialog'),
     together: $('#togetherDialog'),
     checkin: $('#checkinDialog'),
+    checkChip: $('#checkChip'),
     project: $('#projectChip'),
   };
 
@@ -295,6 +296,7 @@
     setTip();
     buildRoutine();
     renderDistract();
+    renderCheckChip();
   }
 
   function setMode(next, { autostart = false } = {}) {
@@ -318,6 +320,7 @@
     if (timer.remaining <= 0) timer.set(timer.duration);
     if (mode === 'focus') {
       if (!el.task.value.trim()) nudgeTask();
+      else if (S().checkins && !el.intent.value.trim() && !state.current) toast('Scrivi anche l’obiettivo: i controlli ti chiederanno se ci stai lavorando.');
       if (!state.current) newSession();
     }
     F.sound.unlock();
@@ -389,19 +392,59 @@
     if (timer.remaining > 0) announceTime();
   }
 
-  /** Il punto (e l'anello) del quadrante si trascinano per spostare il tempo. */
+  /**
+   * Il quadrante risponde alle dita.
+   * - Un tocco (o un dito che scorre) fa reagire la grafica: il liquido si increspa,
+   *   i petali ondeggiano, le orbite accelerano… (fx.js, dials.js, gl.js).
+   * - Il tempo si sposta solo dopo un DOPPIO tocco sul quadrante: si entra in
+   *   «modifica del tempo» e si trascina l'anello. Si esce con un altro doppio
+   *   tocco, con Esc, toccando fuori o dopo qualche secondo senza toccare nulla.
+   *   Così non si aggiunge o toglie tempo per sbaglio.
+   */
+  const EDIT_IDLE_MS = 6000;
+  const DOUBLE_MS = 380;
+
   function bindDialDrag() {
     const svg = $('.ring');
-    let drag = null;
+    let drag = null, stir = null, edit = false, editTimer = null, lastTap = null, press = null;
 
-    const fracAt = (e) => {
+    const local = (e) => {
       const r = svg.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / r.width) * 340 - CENTER;
-      const y = ((e.clientY - r.top) / r.height) * 340 - CENTER;
-      let deg = Math.atan2(x, -y) * 180 / Math.PI;
+      const x = ((e.clientX - r.left) / r.width) * 340;
+      const y = ((e.clientY - r.top) / r.height) * 340;
+      let deg = Math.atan2(x - CENTER, -(y - CENTER)) * 180 / Math.PI;
       if (deg < 0) deg += 360;
-      return { f: deg / 360, dist: Math.hypot(x, y) };
+      return { x, y, f: deg / 360, dist: Math.hypot(x - CENTER, y - CENTER) };
     };
+    const onRing = (p) => p.dist >= 100 && p.dist <= 185;
+
+    const poke = (p, kind, vx = 0, vy = 0) => {
+      const style = dialStyle();
+      F.fx.poke(style, p.x, p.y, kind, vx, vy);
+      F.dials.poke(style, p.x, p.y, kind, vx, vy);
+      F.gl.poke(style, p.x, p.y, kind, vx, vy);
+    };
+
+    const armEdit = () => {
+      clearTimeout(editTimer);
+      editTimer = setTimeout(() => { if (!drag) setEdit(false); }, EDIT_IDLE_MS);
+    };
+
+    function setEdit(on) {
+      if (on === edit) return;
+      if (on && state.together) { lockedTogether(); return; }
+      edit = on;
+      el.body.classList.toggle('time-edit', on);
+      svg.classList.remove('grab');
+      clearTimeout(editTimer);
+      if (on) {
+        armEdit();
+        toast('Modifica del tempo: trascina l’anello. Doppio tocco, Esc o un tocco fuori per finire.');
+      } else {
+        if (drag) endDrag();
+        toast('Tempo confermato.');
+      }
+    }
 
     const apply = (f) => {
       const scale = drag.scale;
@@ -410,42 +453,96 @@
     };
 
     svg.addEventListener('pointerdown', (e) => {
-      const { f, dist } = fracAt(e);
-      if (dist < 100 || dist > 185) return; // solo sull'anello, non sulle cifre
-      if (state.together) { lockedTogether(); return; }
+      const p = local(e);
+      if (p.dist > 185) return;
       e.preventDefault();
+      const now = performance.now();
+      press = { id: e.pointerId, t: now, x: p.x, y: p.y, far: false };
       svg.setPointerCapture(e.pointerId);
-      drag = { id: e.pointerId, last: f, scale: timer.duration };
-      el.body.classList.add('dragging-dial');
-      apply(f);
+      if (edit && onRing(p)) {
+        // In modifica: il tempo segue il dito solo quando si muove davvero.
+        clearTimeout(editTimer);
+        drag = { id: e.pointerId, last: p.f, scale: timer.duration, x: p.x, y: p.y, moved: false };
+        return;
+      }
+      stir = { id: e.pointerId, x: p.x, y: p.y, t: now };
+      poke(p, 'tap');
     });
 
     svg.addEventListener('pointermove', (e) => {
-      const { f, dist } = fracAt(e);
-      if (!drag) {
-        svg.classList.toggle('grab', dist >= 100 && dist <= 185);
+      const p = local(e);
+      if (press && e.pointerId === press.id && Math.hypot(p.x - press.x, p.y - press.y) > 10) press.far = true;
+      if (drag && e.pointerId === drag.id) {
+        if (!drag.moved) {
+          if (Math.hypot(p.x - drag.x, p.y - drag.y) < 4) return;
+          drag.moved = true;
+          el.body.classList.add('dragging-dial');
+        }
+        let v = p.f;
+        // Niente salti oltre le 12: ci si ferma a pieno o a vuoto.
+        if (drag.last > 0.75 && p.f < 0.25) v = 1;
+        else if (drag.last < 0.25 && p.f > 0.75) v = 0;
+        else drag.last = p.f;
+        apply(v);
         return;
       }
-      if (e.pointerId !== drag.id) return;
-      let v = f;
-      // Niente salti oltre le 12: ci si ferma a pieno o a vuoto.
-      if (drag.last > 0.75 && f < 0.25) v = 1;
-      else if (drag.last < 0.25 && f > 0.75) v = 0;
-      else drag.last = f;
-      apply(v);
+      if (stir && e.pointerId === stir.id) {
+        const now = performance.now();
+        const dt = Math.max(8, now - stir.t) / 1000;
+        const vx = (p.x - stir.x) / dt, vy = (p.y - stir.y) / dt;
+        if (Math.hypot(p.x - stir.x, p.y - stir.y) > 3 && p.dist <= 185) {
+          poke(p, 'move', vx, vy);
+          stir.x = p.x; stir.y = p.y; stir.t = now;
+        }
+        return;
+      }
+      svg.classList.toggle('grab', edit && onRing(p));
     });
 
-    const end = (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
+    function endDrag() {
+      const moved = drag && drag.moved;
       drag = null;
       el.body.classList.remove('dragging-dial');
-      updateControls();
-      persist();
-      announceTime();
+      if (moved) {
+        updateControls();
+        persist();
+        announceTime();
+      }
+      if (edit) armEdit();
+    }
+
+    // Doppio tocco = due tocchi brevi e fermi, vicini nel tempo e nello spazio.
+    // Un tocco seguito da un dito che scorre (per giocare con la grafica) non conta.
+    function tapUp(e) {
+      if (!press || e.pointerId !== press.id) return false;
+      const now = performance.now();
+      const tap = !press.far && now - press.t < 300;
+      const double = tap && lastTap && press.t - lastTap.t < DOUBLE_MS && Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < 40;
+      lastTap = tap && !double ? { t: now, x: press.x, y: press.y } : null;
+      press = null;
+      return double;
+    }
+
+    const end = (e) => {
+      const double = e.type === 'pointerup' && tapUp(e);
+      if (e.type !== 'pointerup' && press && e.pointerId === press.id) press = null;
+      if (stir && e.pointerId === stir.id) stir = null;
+      if (drag && e.pointerId === drag.id) endDrag();
+      if (double) setEdit(!edit);
     };
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
     svg.addEventListener('pointerleave', () => { if (!drag) svg.classList.remove('grab'); });
+    svg.addEventListener('dblclick', (e) => e.preventDefault());
+
+    // Un tocco fuori dal quadrante, o Esc, conferma il tempo.
+    document.addEventListener('pointerdown', (e) => {
+      if (edit && !svg.contains(e.target)) setEdit(false);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (edit && e.key === 'Escape') { e.stopImmediatePropagation(); setEdit(false); }
+    }, true);
+    F.dialEdit = { set: setEdit, get on() { return edit; } };
   }
 
   /* ---------- Installazione come app (PWA) ----------
@@ -729,10 +826,11 @@
      ===================================================================== */
 
   const CHECK_ANSWER_MS = 120000;   // tempo per rispondere, poi conta come «nessuna risposta»
-  const CHECK_FIRST_MS = 3 * 60000; // mai nei primi minuti del focus…
+  const CHECK_FIRST_MS = 2 * 60000; // mai nei primi minuti del focus…
   const CHECK_TAIL_MS = 2 * 60000;  // …né negli ultimi
   const CHECK_NEVER = Number.MAX_SAFE_INTEGER;
-  let checkin = null;               // controllo in attesa di risposta: { at, tick, note }
+  const CHECK_NOTE_MIN = 3;         // lettere minime per confermare «ci sono»
+  let checkin = null;               // controllo in attesa di risposta: { at, tick, note, practice }
 
   const project = () => (S().mainProject || '').trim();
   const taskKey = (t) => (t || '').trim().toLowerCase();
@@ -815,11 +913,45 @@
     try { await Notification.requestPermission(); } catch (_) { /* ignorato */ }
   }
 
-  /** Il prossimo controllo cade in un momento a caso intorno alla media scelta. */
+  /**
+   * Il prossimo controllo cade in un momento a caso intorno alla media scelta.
+   * Il primo arriva presto (tra 2 e 6 minuti circa) così si capisce subito che è attivo.
+   */
   function planCheckin(fromElapsed) {
-    if (!state.current) return;
+    const cur = state.current;
+    if (!cur) return;
     const every = Math.max(5, S().checkinEvery || 15) * 60000;
-    state.current.checkAt = Math.round(Math.max(CHECK_FIRST_MS, fromElapsed + every * (0.5 + Math.random())));
+    const first = !cur.checks || !(cur.checks.ok + cur.checks.off + cur.checks.missed);
+    const wait = first
+      ? Math.min(every, 6 * 60000) * (0.35 + Math.random() * 0.65)
+      : every * (0.5 + Math.random());
+    cur.checkAt = Math.round(Math.max(CHECK_FIRST_MS, fromElapsed + Math.max(60000, wait)));
+  }
+
+  /** Il chip «controlli» accanto all'obiettivo: si vede solo se i controlli sono attivi. */
+  function renderCheckChip() {
+    el.checkChip.hidden = !(S().checkins && mode === 'focus');
+    el.checkChip.classList.toggle('asking', !!checkin);
+  }
+
+  /** Controllo a richiesta (chip) o di prova (impostazioni). */
+  function checkNow() {
+    if (checkin) return;
+    if (mode === 'focus' && timer.running && state.current) { showCheckin(); return; }
+    toast('I controlli arrivano durante un focus in corso. Avvia il timer: il primo arriverà entro pochi minuti.');
+  }
+
+  function checkinStatus() {
+    const box = $('#checkinStatus');
+    if (!box) return;
+    const cur = state.current;
+    if (!S().checkins) { box.textContent = ''; return; }
+    if (mode === 'focus' && timer.running && cur && typeof cur.checkAt === 'number' && cur.checkAt !== CHECK_NEVER) {
+      const m = Math.max(1, Math.round((cur.checkAt - timer.elapsed) / 60000));
+      box.textContent = `Attivi. Il prossimo controllo arriverà a sorpresa, più o meno entro ${m + 2} min.`;
+    } else {
+      box.textContent = 'Attivi. Il primo controllo arriva qualche minuto dopo l’avvio del focus.';
+    }
   }
 
   function maybeCheckin() {
@@ -838,12 +970,21 @@
     return task || p ? `«${task || p}»` : '';
   }
 
-  function showCheckin() {
+  function showCheckin({ practice = false } = {}) {
     const what = checkinSubject();
+    const goal = el.intent.value.trim();
     const text = what ? `Stai lavorando a ${what}?` : 'Stai lavorando a quello che avevi deciso?';
-    $('#checkinText').textContent = text;
+    $('#checkinTitle').textContent = practice ? 'Prova: così arriva un controllo' : (goal ? 'Sei sul tuo obiettivo?' : 'Sei ancora sul pezzo?');
+    $('#checkinGoal').hidden = !goal;
+    $('#checkinGoal').innerHTML = goal ? `<small>Obiettivo</small>◎ ${esc(goal)}` : '';
+    $('#checkinText').textContent = goal ? `${what ? `Stai lavorando a ${what}` : 'Stai lavorando'} per arrivarci?` : text;
+    const note = $('#checkinNote');
+    note.value = '';
+    $('#checkinOk').disabled = true;
+    $('#checkinWhy').textContent = 'Scrivilo per confermare: così il controllo è vero, non un clic automatico.';
     el.checkin.returnValue = '';
-    checkin = { at: Date.now(), tick: null, note: null };
+    checkin = { at: Date.now(), tick: null, note: null, practice, text: '' };
+    renderCheckChip();
     F.sound.play('start', S());
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       try {
@@ -855,6 +996,7 @@
       } catch (_) { /* es. mobile: resta il dialog */ }
     }
     if (!el.checkin.open) el.checkin.showModal();
+    setTimeout(() => note.focus(), 50);
     lastSecond = -1;
     countCheckin();
     checkin.tick = setInterval(countCheckin, 1000);
@@ -879,22 +1021,46 @@
     if (checkin.note) checkin.note.close();
     checkin = null;
     lastSecond = -1;
+    renderCheckChip();
+  }
+
+  /** «Sì, ci sono» si sblocca solo scrivendo cosa si sta facendo. */
+  function checkinTyping() {
+    const ok = $('#checkinNote').value.trim().length >= CHECK_NOTE_MIN;
+    $('#checkinOk').disabled = !ok;
+  }
+
+  function checkinKey(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); // altrimenti il form invierebbe il primo pulsante, «Mi ero distratto»
+    if (!$('#checkinOk').disabled) el.checkin.close('ok');
+    else $('#checkinWhy').textContent = `Scrivi almeno ${CHECK_NOTE_MIN} lettere su cosa stai facendo, oppure scegli «Mi ero distratto».`;
   }
 
   function answerCheckin() {
     const v = el.checkin.returnValue;
+    const said = $('#checkinNote').value.trim().slice(0, 100);
+    const practice = checkin && checkin.practice;
     if (!checkin || v === 'drop') { clearCheckin(); return; }
     clearCheckin();
+    if (practice) {
+      toast(v === 'ok'
+        ? `Perfetto. Durante il focus arriverà così, a sorpresa, circa ogni ${Math.max(5, S().checkinEvery || 15)} min.`
+        : 'Questo era solo una prova: non viene contato.');
+      return;
+    }
     const cur = state.current;
     if (cur) {
       const c = cur.checks || (cur.checks = { ok: 0, off: 0, missed: 0 });
       if (v === 'ok') c.ok += 1;
       else if (v === 'off') c.off += 1;
       else c.missed += 1;
+      const log = c.log || (c.log = []);
+      if (log.length < 30) log.push({ m: Math.round(timer.elapsed / 60000), a: v === 'ok' || v === 'off' ? v : 'missed', ...(said && v !== 'missed' ? { t: said } : {}) });
       planCheckin(timer.elapsed);
       F.store.save(state);
     }
-    if (v === 'ok') toast('Bene così: avanti!');
+    if (v === 'ok') toast('Annotato. Avanti così!');
     else if (v === 'off') {
       const what = checkinSubject();
       toast(`Succede. Chiudi quello che ti ha distratto e torna${what ? ` a ${what}` : ' al compito'}. Se è importante, premi D e annotalo.`);
@@ -1165,6 +1331,7 @@
     paintDialStyles();
     paintThemes();
     fillGitHub();
+    checkinStatus();
   }
 
   /* ---------- Stile del quadrante ---------- */
@@ -1343,6 +1510,13 @@
             try { await Notification.requestPermission(); } catch (_) { /* ignorato */ }
           }
           if (key === 'checkins' && !input.checked) dropCheckin();
+          if (key === 'checkins' && input.checked) {
+            if (state.current && mode === 'focus') { state.current.checkAt = undefined; planCheckin(timer.elapsed); }
+            toast(mode === 'focus' && timer.running
+              ? 'Controlli attivi: il primo arriverà a sorpresa entro pochi minuti.'
+              : 'Controlli attivi: il primo arriva pochi minuti dopo l’avvio del focus. Premi «Prova un controllo» per vederne uno.');
+          }
+          if (key === 'checkins') { renderCheckChip(); checkinStatus(); }
           F.store.save(state);
           if (key === 'checkins') fillSettings();
           if (key === 'adaptive') { fillSettings(); applySettings(); }
@@ -1636,6 +1810,10 @@
     el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); renderProject(); });
     el.project.addEventListener('click', toggleOnProject);
     el.checkin.addEventListener('close', answerCheckin);
+    $('#checkinNote').addEventListener('input', checkinTyping);
+    $('#checkinNote').addEventListener('keydown', checkinKey);
+    el.checkChip.addEventListener('click', checkNow);
+    $('#checkinTry').addEventListener('click', () => { if (!checkin) showCheckin({ practice: true }); });
     el.intent.addEventListener('input', () => { state.intention = el.intent.value; F.store.save(state); });
     $('#resumeClear').addEventListener('click', () => { state.resume = null; F.store.save(state); renderResume(); });
 

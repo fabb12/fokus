@@ -30,11 +30,12 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   - *Anello* e *Segmenti*: la testa dell’anello lancia scintille che rimbalzano sulle cifre e le fanno luccicare, e illumina il lato delle cifre rivolto verso di lei (come la cometa in *Orbite*).
   - *Fioritura*: i petali cadono, si posano sulle cifre e dopo un po’ scivolano giù; il polline ci rimbalza sopra.
   - *Orbite*: le stelle cadenti lasciano un luccichio quando passano sulle cifre.
-- **Sposta il tempo quando vuoi**: **trascina il punto bianco** (o l’anello, in qualunque stile) per impostare il tempo che resta, a scatti di un minuto, anche a sessione avviata. Da tastiera, `+` e `−` aggiungono o tolgono un minuto. Le statistiche contano solo il tempo davvero trascorso.
+- **Sposta il tempo quando vuoi, ma non per sbaglio**: **doppio tocco (o doppio clic) sul quadrante** per entrare in *modifica del tempo*; l’anello si illumina e puoi **trascinarlo** per impostare il tempo che resta, a scatti di un minuto, anche a sessione avviata. Si esce con un altro doppio tocco, con `Esc`, toccando fuori dal quadrante o dopo 6 secondi senza toccarlo. Un tocco singolo non cambia mai il tempo. Da tastiera, `+` e `−` aggiungono o tolgono un minuto. Le statistiche contano solo il tempo davvero trascorso.
+- **Una grafica che si tocca**: un tocco, o un dito che scorre sul quadrante, fa reagire ogni stile come un oggetto vero. Il *Liquido* si increspa dove lo tocchi: la superficie fa un avvallamento, schizza goccioline che ricadono e manda cerchi che si allargano, mentre dentro parte un’onda che piega la luce e fa salire bollicine. L’*Ampolla* ondeggia e fa bolle, la *Clessidra* gira su se stessa dal lato in cui la spingi e perde qualche granello di sabbia. Nella *Fioritura* i petali vicini al dito si piegano e oscillano, e uno si stacca. Nelle *Orbite* pianeta e luna fanno un giro in più e tornano al loro posto, con polvere di stelle e una stella cadente. Nei *Segmenti* un lampo fa il giro delle barre. *Anello* ed *Essenziale* mandano scintille e un’onda di luce.
 - **Tutto in una schermata**: al 100% di zoom la pagina si adatta all’altezza della finestra senza barra di scorrimento. Il quadrante si ridimensiona e, solo sugli schermi più bassi, si nascondono gli accessori (scorciatoie, consiglio, etichette; in pausa resta visibile solo l’esercizio in corso). Lo scorrimento torna solo se ingrandisci molto.
 - **Temi colore** (*Impostazioni → Tema colori* o tasto `T`): Aurora, Tramonto, Oceano, Foresta, Neon, Brace, Pastello, Notte dorata, Monocromo, oppure **Personalizzato**, con la sfumatura di ogni fase e lo sfondo scelti con il selettore colore.
 - **Modalità zen** a schermo intero: restano solo il tempo e l’attività.
-- **Suoni morbidi** generati con la Web Audio API (nessun file audio) e **notifiche** del browser quando sei su un’altra scheda.
+- **Campanelle registrate** (generate con ElevenLabs: una nota chiara all’avvio, un rintocco grave in pausa, un arpeggio che sale a fine focus, una campana tibetana a fine pausa) e **notifiche** del browser quando sei su un’altra scheda.
 - **Statistiche**: sessioni e minuti di oggi, giorni consecutivi, grafico degli ultimi 7 giorni, tempo per attività.
 - Lo schermo **non si spegne** mentre il timer scorre (Screen Wake Lock, dove supportato).
 - Timer **preciso anche in background** (calcolato sull’orario di fine) e **ripristinato** se ricarichi la pagina.
@@ -47,8 +48,9 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 - **Taccuino delle distrazioni** (`D`): un pensiero ti distrae? Lo scrivi in una riga e torni al lavoro. Durante il focus il taccuino resta nascosto; in pausa lo ritrovi e decidi: fatto, più tardi o elimina. Il numero di distrazioni finisce nello storico.
 - **Restare sul progetto** (*Impostazioni → Restare sul progetto*, attivo di default):
   - *Progetto principale*: indichi il progetto su cui vuoi restare. Accanto all’obiettivo compare un’etichetta (◆ nome del progetto; «?» se non hai ancora detto se l’attività ne fa parte, «fuori» se non ne fa parte); la prima volta che avvii un focus su un’attività nuova Fokus te lo chiede e poi se lo ricorda (un clic sull’etichetta per cambiare). Se non scrivi nessuna attività, si lavora al progetto principale.
-  - *Controlli durante il focus*: ogni 15 minuti circa (regolabile), in un momento a caso, Fokus chiede «Sei ancora sul pezzo?». Rispondi *Sì, ci sono* o *Mi ero distratto*; senza risposta entro 2 minuti conta come «nessuna risposta». Se sei su un’altra finestra arriva una notifica (il permesso viene chiesto al primo focus). Mai nei primi 3 minuti né negli ultimi 2.
-  - Nelle statistiche: minuti di oggi sul progetto, quota del focus dedicata al progetto e percentuale di «ci sono» ai controlli; nello storico ogni sessione mostra progetto e controlli.
+  - *Controlli durante il focus*: in momenti a caso, circa ogni 15 minuti (regolabile), Fokus ti mostra il tuo **obiettivo** e chiede «Stai lavorando a … per arrivarci?». Per rispondere *Sì, ci sono* devi **scrivere in due parole cosa stai facendo in quel momento**: così il controllo non è un clic automatico. In alternativa scegli *Mi ero distratto*; senza risposta entro 2 minuti conta come «nessuna risposta». Se sei su un’altra finestra arriva una notifica (il permesso viene chiesto quando li attivi). Il primo controllo arriva presto, tra 2 e 6 minuti dall’avvio, e mai negli ultimi 2 minuti.
+  - Appena attivi i controlli, Fokus ti dice quando arriverà il primo; con **Prova un controllo** ne vedi subito uno di prova (non viene contato). Durante il focus il chip con l’occhio, accanto all’obiettivo, ricorda che i controlli sono attivi; cliccalo per un controllo immediato.
+  - Nelle statistiche: minuti di oggi sul progetto, quota del focus dedicata al progetto e percentuale di «ci sono» ai controlli. Nello storico ogni sessione mostra progetto, controlli e il **diario dei controlli**: minuto per minuto, cosa hai scritto di star facendo.
 
   Una pagina web non può vedere quali app o siti stai usando: i controlli si basano sulla tua risposta onesta, che è proprio ciò che ti riporta al compito.
 - **Nota di ripartenza**: a fine sessione scrivi dove ti sei fermato. La nota resta sotto l’attività e **ricompare negli ultimi 30 secondi di pausa**, così riparti subito.
@@ -56,7 +58,11 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 - **Mappa dell’energia**: una griglia giorno × ora delle ultime 8 settimane mostra quando ti concentri meglio, con il consiglio della finestra di 2 ore più produttiva.
 - **Pausa attiva**: invece di un generico «fai una pausa», una mini‑routine (occhi, collo, spalle, alzarsi, bere, respirare…) scelta in base alla durata della pausa e a **quanto sei stato seduto**, che avanza da sola con il timer.
 - **Focus insieme**: crei un link e chi lo apre lavora con il tuo stesso ritmo, con focus e pause che iniziano insieme (*body doubling* a distanza). Non serve un server: il timer è calcolato dallo stesso orario di partenza contenuto nel link.
-- **25 suoni d’ambiente** generati in tempo reale (nessun file audio), divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone). Tutto è calcolato in tempo reale in un AudioWorklet, campione per campione: nessun file e **nessun loop**, il suono non si ripete mai. Le voci di bar e biblioteca sono sintetizzate con formanti vocali (vocali, consonanti, intonazione, pause), messe in una stanza con il riverbero e accompagnate da eventi casuali (pagine, passi, tastiere, tazzine, sedie, richiami delle balene). Partono con il focus, volume regolabile, opzionali anche in pausa.
+- **26 suoni d’ambiente**, divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone, campane tibetane).
+  - I suoni reali sono **registrazioni realistiche** generate con ElevenLabs (2–3 registrazioni diverse da 15 s per suono, in `audio/ambient/`), **senza effetto loop**: il player non ripete mai un file in giro, ma lo “intreccia” prendendo ogni volta un pezzo a caso (registrazione, punto di partenza, durata da 6 a 12 s e, per acqua, fuoco e pioggia, velocità ±3%) e lo sovrappone al precedente con una dissolvenza lunga a potenza costante, mai due volte di fila dalla stessa registrazione né dallo stesso punto. Il volume “respira” di ±1 dB e un limitatore ferma i rari picchi (scoppi del camino, schizzi). Tutte le registrazioni sono allo stesso volume percepito.
+  - Il canto delle balene e le campane tibetane sono **eventi**: i richiami e i rintocchi arrivano in momenti casuali, ognuno con volume, posizione e intonazione un po’ diversi (le campane si sovrappongono mentre le precedenti risuonano ancora).
+  - I rumori colorati e il drone sono calcolati in tempo reale in un AudioWorklet, campione per campione. La stessa sintesi (con voci a formanti per bar e biblioteca) fa da riserva per tutti i suoni quando i file non si possono caricare, per esempio aprendo la pagina dal disco.
+  - I file si scaricano solo quando scegli un suono e poi restano in cache, anche offline. Partono con il focus, volume regolabile, opzionali anche in pausa.
 - **Obiettivo giornaliero** di sessioni, con barra di avanzamento.
 
 ### Storico e salvataggio su GitHub
@@ -102,20 +108,23 @@ fokus/
 ├── js/
 │   ├── config.js         # modalità, preset, suggerimenti
 │   ├── storage.js        # storico, taccuino, backup (localStorage)
-│   ├── sound.js          # segnali sonori con Web Audio API
-│   ├── ambient.js        # rumore bruno, pioggia, acqua che scorre
+│   ├── sound.js          # campanelle (audio/ui), con riserva sintetizzata
+│   ├── ambient.js        # suoni d'ambiente: registrazioni intrecciate + sintesi
 │   ├── timer.js          # motore del conto alla rovescia
 │   ├── insights.js       # ritmo ideale, mappa dell’energia, pausa attiva
 │   ├── together.js       # sessioni condivise via link
 │   ├── github.js         # sincronizzazione con un repository GitHub
 │   ├── panels.js         # viste di statistiche, storico e ritmo
-│   ├── dials.js          # stili grafici del quadrante
+│   ├── dials.js          # stili grafici del quadrante e loro reazioni al tocco
 │   ├── fx.js             # particelle animate del quadrante (canvas)
 │   ├── glyphs.js         # la forma delle cifre, per farle toccare dalla grafica
 │   ├── gl.js             # Liquido, Clessidra e Ampolla in WebGL (shader)
 │   └── app.js            # interfaccia e logica delle fasi
 ├── assets/
 │   └── icon.svg          # icona dell’app
+├── audio/
+│   ├── ambient/          # registrazioni dei suoni d'ambiente (ElevenLabs)
+│   └── ui/               # campanelle di avvio, pausa e fine fase
 ├── manifest.webmanifest  # installabile come app (PWA)
 ├── sw.js                 # service worker: funziona offline
 ├── LICENSE

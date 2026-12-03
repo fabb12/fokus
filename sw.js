@@ -1,9 +1,13 @@
 /**
  * Fokus — service worker: rende l'app utilizzabile offline.
  * I file dell'app vengono serviti dalla cache e aggiornati in background
- * (stale-while-revalidate). Le chiamate a GitHub non passano mai dalla cache.
+ * (stale-while-revalidate). I file audio non cambiano mai: si scaricano la
+ * prima volta che servono e poi restano in cache (i suoni d'ambiente solo
+ * quelli scelti, le campanelle subito). Le chiamate a GitHub non passano mai
+ * dalla cache.
  */
-const CACHE = 'fokus-v13';
+const CACHE = 'fokus-v15';
+const AUDIO_CACHE = 'fokus-audio-v1'; // separata: sopravvive agli aggiornamenti dell'app
 const ASSETS = [
   './',
   'index.html',
@@ -28,6 +32,10 @@ const ASSETS = [
   'js/fx.js',
   'js/gl.js',
   'js/app.js',
+  'audio/ui/start.mp3',
+  'audio/ui/pause.mp3',
+  'audio/ui/focusEnd.mp3',
+  'audio/ui/breakEnd.mp3',
 ];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -38,7 +46,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== AUDIO_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -49,6 +57,17 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   const sameOrigin = url.origin === self.location.origin;
   if (!sameOrigin && !FONT_HOSTS.includes(url.hostname)) return; // es. api.github.com
+
+  if (sameOrigin && url.pathname.includes('/audio/')) {
+    e.respondWith(caches.open(AUDIO_CACHE).then(async (audio) => {
+      const cached = await caches.match(req, { ignoreSearch: true }); // in qualunque cache
+      if (cached) return cached;
+      const res = await fetch(req);
+      if (res.ok) audio.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
 
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const cached = await cache.match(req, { ignoreSearch: sameOrigin });

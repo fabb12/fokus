@@ -200,7 +200,7 @@ body.final-minute .time { animation: pulse 1s ease-in-out infinite; }
   position: absolute; inset: 21%; border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--a) 45%, transparent);
   background: radial-gradient(circle, color-mix(in srgb, var(--a) 20%, transparent), transparent 72%);
-  opacity: 0; transform: scale(.8); transition: opacity .8s;
+  opacity: 0; transform: scale(.8); transition: opacity .8s; pointer-events: none;
 }
 .breath-label { position: relative; height: 1.4em; margin-top: 6px; font-size: clamp(11px, 3.4cqi, 14px); letter-spacing: .14em; text-transform: uppercase; color: var(--a); opacity: 0; transition: opacity .8s; }
 .breath-label span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; opacity: 0; }
@@ -436,6 +436,29 @@ dialog.confirm { width: min(92vw, 380px); }
 .project-chip[data-on="false"] { border-style: dashed; }
 .project-chip[data-on="false"] strong { text-decoration: line-through; text-decoration-color: var(--faint); }
 body.zen .project-chip { display: none; }
+/* Controlli attivi: chip con l'occhio accanto all'obiettivo */
+.check-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font: 400 12px var(--font); cursor: pointer; transition: border-color .3s, color .3s, background .3s;
+}
+.check-chip svg { width: 14px; height: 14px; }
+.check-chip:hover { background: var(--surface); color: var(--text); }
+.check-chip.asking { color: var(--a); border-color: var(--a); animation: check-blink 1.2s ease-in-out infinite; }
+@keyframes check-blink { 50% { opacity: .45; } }
+body.zen .check-chip { display: none; }
+@media (max-width: 420px) { .check-chip span { display: none; } }
+dialog.checkin { width: min(92vw, 420px); }
+.checkin-goal {
+  margin: 4px auto 12px; padding: 10px 14px; border-radius: 12px; max-width: 340px;
+  background: color-mix(in srgb, var(--a) 12%, transparent); color: var(--text);
+  font-size: 15px; overflow-wrap: anywhere;
+}
+.checkin-goal small { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.checkin-note { text-align: left; margin: 6px 0 4px; }
+.checkin-why { margin-top: 6px; margin-bottom: 14px; }
+#checkinOk:disabled { opacity: .4; cursor: not-allowed; filter: saturate(.4); box-shadow: none; }
+#checkinTry { align-self: end; }
 .fields.off { opacity: .45; pointer-events: none; }
 .h-project { color: var(--muted); }
 
@@ -570,6 +593,9 @@ dialog.wide { width: min(94vw, 560px); }
 .h-main strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .h-intent { color: var(--a); overflow-wrap: anywhere; }
 .h-note { color: var(--muted); overflow-wrap: anywhere; }
+.h-checks { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.h-checks b { font-weight: 600; color: var(--a); margin-right: 2px; }
+.h-checks .off b, .h-checks .missed b { color: var(--faint); }
 .h-meta { color: var(--faint); font-size: 12px; }
 .h-outcome { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 .h-outcome.done { background: color-mix(in srgb, #34d399 25%, transparent); color: #6ee7b7; }
@@ -684,8 +710,10 @@ body[data-dial="minimal"] .mode-label { font-weight: 500; letter-spacing: .4em; 
 /* --- Segmenti --- */
 .seg {
   stroke: rgba(255,255,255,.07); stroke-width: 5; stroke-linecap: round;
-  transition: stroke .5s, filter .5s;
+  transition: stroke .5s, filter .5s, stroke-width .5s, transform .7s cubic-bezier(.2,.7,.3,1);
 }
+/* il tocco: un lampo che fa il giro dei segmenti */
+.seg.zap { stroke: #fff; stroke-width: 6.5; transform: scale(var(--zs, 1.07)); filter: drop-shadow(0 0 6px var(--b)); transition: none; animation: none !important; }
 .seg.on { stroke: color-mix(in srgb, var(--b) var(--k), var(--a)); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--a) 70%, transparent)); }
 .seg.head { transition: none; }
 body.running .seg.head { animation: segBlink 1s ease-in-out infinite; }
@@ -704,6 +732,9 @@ body[data-dial="segments"] .time { font-weight: 500; letter-spacing: .02em; font
 }
 .orbit-comet { fill: #fff; filter: drop-shadow(0 0 6px var(--b)) drop-shadow(0 0 14px var(--a)); transition: opacity .3s; }
 .orb { transform-origin: 170px 170px; transition: transform .22s linear; }
+.face-orbit.spinning .orb { transition: none; }
+.seg { transform-origin: 170px 170px; transform-box: view-box; }
+.ruffle { transform-origin: 170px 76px; transform-box: view-box; }
 .orb-trail { fill: none; stroke: var(--b); stroke-width: 3; stroke-linecap: round; opacity: .35; }
 .planet { fill: var(--b); filter: drop-shadow(0 0 8px var(--b)); }
 .planet-ring { fill: none; stroke: color-mix(in srgb, var(--b) 60%, #fff); stroke-width: 1; opacity: .5; }
@@ -745,7 +776,7 @@ body.running .flower { animation: spin 240s linear infinite; }
   transition: transform .5s var(--ease), opacity .5s;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--a) 60%, transparent));
 }
-g:not(.open) > :is(.petal, .petal-vein) { opacity: 0; }
+.sway:not(.open) :is(.petal, .petal-vein) { opacity: 0; }
 .petal-vein { stroke: rgba(255,255,255,.35); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
 .bloom-core { fill: rgba(255,255,255,.025); stroke: rgba(255,255,255,.08); stroke-width: 1; }
 .pollen { fill: var(--b); opacity: .55; }
@@ -782,6 +813,25 @@ body.dragging-dial, body.dragging-dial .ring { cursor: grabbing; user-select: no
 body.dragging-dial :is(.ring-progress, .orbit-arc, .liq-level, .petal, .petal-vein, .seg) { transition: none !important; }
 .ring-knob { transition: opacity .3s, r .2s; }
 .ring.grab .ring-knob, body.dragging-dial .ring-knob { r: 10; }
+/* Il quadrante si tocca: un tocco anima la grafica, il doppio tocco sblocca lo spostamento del tempo */
+.ring { touch-action: pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.edit-guide {
+  fill: none; stroke: var(--b); stroke-width: 26; stroke-dasharray: 1.5 9.5; opacity: 0; pointer-events: none;
+  transform-origin: 170px 170px; transition: opacity .35s;
+}
+body.time-edit .edit-guide { opacity: .32; animation: spin 30s linear infinite; }
+body.time-edit .ring-knob { r: 10; animation: knobPulse 1.3s ease-in-out infinite; }
+@keyframes knobPulse { 50% { filter: drop-shadow(0 0 16px var(--b)); } }
+body.time-edit .ring { cursor: default; }
+body.time-edit .ring.grab { cursor: grab; }
+.edit-hint {
+  position: absolute; left: 0; right: 0; bottom: 26%; text-align: center;
+  font-size: clamp(10px, 3.3cqi, 13px); color: var(--b); letter-spacing: .02em;
+  opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; pointer-events: none;
+}
+body.time-edit .edit-hint { opacity: 1; transform: none; }
+body.time-edit .ends-at { opacity: 0; }
+.ends-at { transition: opacity .3s; }
 
 
 /* ---------- Adattamento all'altezza della finestra (vedi fitLayout in app.js) ---------- */

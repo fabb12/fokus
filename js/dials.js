@@ -134,6 +134,7 @@
   /* ---------------- Fioritura ---------------- */
   const PETALS = 12;
   const petalEls = [];
+  const ruffleEls = [];
   let lastPetals = '';
 
   function buildBloom(g) {
@@ -144,10 +145,12 @@
       const pg = make('g', { class: 'sway' }, rot);           // ogni petalo ondeggia per conto suo
       pg.style.animationDelay = `${(-i * 0.73) % 5}s`;
       pg.style.animationDuration = `${4 + (i % 4) * 0.7}s`;
-      make('path', { d, class: 'petal-ghost' }, pg);
-      make('path', { d, class: 'petal' }, pg);
-      make('path', { d: 'M170 72 L170 30', class: 'petal-vein' }, pg);
+      const ru = make('g', { class: 'ruffle' }, pg);         // si scuote quando lo tocchi
+      make('path', { d, class: 'petal-ghost' }, ru);
+      make('path', { d, class: 'petal' }, ru);
+      make('path', { d: 'M170 72 L170 30', class: 'petal-vein' }, ru);
       petalEls.push(pg);
+      ruffleEls.push(ru);
     }
     make('circle', { cx: C, cy: C, r: 92, class: 'bloom-core' }, g);
     for (let i = 0; i < 24; i++) {
@@ -209,8 +212,8 @@
       orbitComet.setAttribute('cx', x);
       orbitComet.setAttribute('cy', y);
       orbitComet.style.opacity = frac > 0.003 ? 1 : 0;
-      planet.style.transform = `rotate(${elapsed * 6}deg)`;
-      moon.style.transform = `rotate(${-elapsed * 36}deg)`;
+      orbitElapsed = elapsed;
+      orbitPose();
     } else if (style === 'liquid') {
       const top = C + LIQ_R - frac * LIQ_R * 2;
       liqLevel.style.transform = `translateY(${top.toFixed(2)}px)`;
@@ -237,6 +240,115 @@
   }
 
   function reset() { segLit = -1; lastPetals = ''; }
+
+  /* ---------------- Al tocco ----------------
+   * x, y nel viewBox 340×340; kind 'tap' (un tocco) o 'move' (dito che scorre, con velocità vx, vy).
+   * Segmenti: un'onda di luce parte dal punto toccato e fa il giro.
+   * Orbite: pianeta e luna fanno un giro in più, come spinti, e tornano al loro posto.
+   * Fioritura: i petali vicini al dito si scuotono e si piegano.
+   * Liquido (versione SVG): il liquido ondeggia.
+   */
+  const motion = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const angleOf = (x, y) => { let d = Math.atan2(x - C, -(y - C)) * 180 / Math.PI; return d < 0 ? d + 360 : d; };
+  const angDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const signedDist = (a, b) => ((a - b + 540) % 360) - 180;
+
+  let orbitElapsed = 0, spinP = 0, spinM = 0, goalP = 0, goalM = 0, spinRaf = 0, spinLast = 0;
+  function orbitPose() {
+    if (!planet) return;
+    planet.style.transform = `rotate(${(orbitElapsed * 6 + spinP).toFixed(2)}deg)`;
+    moon.style.transform = `rotate(${(-orbitElapsed * 36 + spinM).toFixed(2)}deg)`;
+  }
+  function spinLoop(t) {
+    const dt = Math.min(0.05, spinLast ? (t - spinLast) / 1000 : 0.016);
+    spinLast = t;
+    const k = 1 - Math.exp(-dt * 2.2);
+    spinP += (goalP - spinP) * k;
+    spinM += (goalM - spinM) * k * 1.3;
+    orbitPose();
+    if (Math.abs(goalP - spinP) < 0.3 && Math.abs(goalM - spinM) < 0.3) {
+      // a giro finito il pianeta torna a segnare i secondi esatti
+      spinP = goalP = 0; spinM = goalM = 0;
+      orbitPose();
+      planet.parentNode.classList.remove('spinning');
+      spinRaf = 0;
+      return;
+    }
+    spinRaf = requestAnimationFrame(spinLoop);
+  }
+
+  function poke(style, x, y, kind, vx = 0, vy = 0) {
+    if (!motion()) return;
+    const ang = angleOf(x, y);
+    const dist = Math.hypot(x - C, y - C);
+
+    if (style === 'segments') {
+      segEls.forEach((seg, i) => {
+        const d = angDist((i + 0.5) * 6, ang);
+        if (kind === 'move' && (d > 12 || seg.classList.contains('zap'))) return;
+        const k = kind === 'tap' ? 1 - d / 220 : 0.6 * (1 - d / 12);
+        const delay = kind === 'tap' ? d * 3.2 : 0;
+        clearTimeout(seg._zap);
+        seg._zap = setTimeout(() => {
+          seg.style.setProperty('--zs', (1 + 0.085 * k).toFixed(3));
+          seg.classList.add('zap');
+          seg._zap = setTimeout(() => seg.classList.remove('zap'), 90);
+        }, delay);
+      });
+      return;
+    }
+
+    if (style === 'orbit' && planet) {
+      if (kind === 'move') return;
+      const dir = x >= C ? 1 : -1;               // a destra spinge in avanti, a sinistra indietro
+      goalP += 360 * dir;
+      goalM -= 360 * dir;
+      planet.parentNode.classList.add('spinning');
+      if (!spinRaf) { spinLast = 0; spinRaf = requestAnimationFrame(spinLoop); }
+      return;
+    }
+
+    if (style === 'bloom') {
+      const flower = petalEls[0] && petalEls[0].closest('.flower');
+      let rot = 0;
+      if (flower) {
+        const m = getComputedStyle(flower).transform;
+        if (m && m !== 'none') { const v = m.match(/-?[\d.e]+/g).map(Number); rot = Math.atan2(v[1], v[0]) * 180 / Math.PI; }
+      }
+      const speed = Math.hypot(vx, vy);
+      ruffleEls.forEach((ru, i) => {
+        const pa = i * (360 / PETALS) + rot;
+        const d = angDist(pa, ang);
+        let amp;
+        if (kind === 'tap') amp = dist < 70 ? 7 : Math.max(0, 22 * (1 - d / 75));
+        else amp = d < 28 && dist > 50 ? Math.min(20, speed / 30) * (1 - d / 28) : 0;
+        if (amp < 1.5) return;
+        if (kind === 'move' && ru.getAnimations().length) return;
+        // il petalo si piega lontano dal dito, poi oscilla e torna fermo
+        const sgn = kind === 'move'
+          ? (((vx * Math.cos((pa) * Math.PI / 180) + vy * Math.sin((pa) * Math.PI / 180)) >= 0) ? 1 : -1)
+          : (signedDist(pa, ang) >= 0 ? 1 : -1);
+        const a = amp * sgn;
+        ru.animate([
+          { transform: 'rotate(0deg)' },
+          { transform: `rotate(${a.toFixed(1)}deg) scale(1.04)`, offset: 0.18 },
+          { transform: `rotate(${(-a * 0.55).toFixed(1)}deg)`, offset: 0.42 },
+          { transform: `rotate(${(a * 0.28).toFixed(1)}deg)`, offset: 0.64 },
+          { transform: `rotate(${(-a * 0.1).toFixed(1)}deg)`, offset: 0.84 },
+          { transform: 'rotate(0deg)' },
+        ], { duration: 1500 + d * 6, easing: 'ease-out' });
+      });
+      return;
+    }
+
+    if (style === 'liquid' && liqFace && !document.body.classList.contains('gl-on') && kind === 'tap') {
+      liqFace.classList.remove('slosh');
+      void liqFace.getBoundingClientRect();
+      liqFace.classList.add('slosh');
+      clearTimeout(sloshTimer);
+      sloshTimer = setTimeout(() => liqFace.classList.remove('slosh'), 1800);
+    }
+  }
 
   /** Piccola anteprima statica per il selettore nelle impostazioni. */
   function preview(id) {
@@ -274,5 +386,5 @@
     }
   }
 
-  F.dials = { build, render, reset, preview };
+  F.dials = { build, render, reset, preview, poke };
 })(window.Fokus);

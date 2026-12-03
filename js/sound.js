@@ -1,6 +1,8 @@
 /**
- * Fokus — suoni generati con la Web Audio API (nessun file audio da scaricare).
- * Ogni nota è una piccola "campana" composta da più armoniche che sfumano.
+ * Fokus — suoni di notifica.
+ * Sono campanelle registrate (generate con ElevenLabs, audio/ui/<nome>.mp3).
+ * Finché i file non sono caricati, o se non si possono caricare, si usa una
+ * "campana" sintetizzata con la Web Audio API: più armoniche che sfumano.
  */
 (function (F) {
   'use strict';
@@ -46,17 +48,47 @@
     breakEnd: [[783.99, 0, 1.4], [659.25, 0.22, 1.4], [987.77, 0.44, 2.4]],
   };
 
+  /* Campioni registrati: caricati una volta, alla prima interazione. */
+  const SAMPLE_GAIN = { start: 0.32, pause: 0.3, focusEnd: 0.4, breakEnd: 0.4 };
+  const samples = {};
+  let loading = false;
+
+  function loadSamples(c) {
+    if (loading || location.protocol === 'file:' || !window.fetch) return;
+    loading = true;
+    Object.keys(SEQUENCES).forEach((name) => {
+      fetch(`audio/ui/${name}.mp3`)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((b) => new Promise((res, rej) => c.decodeAudioData(b, res, rej)))
+        .then((buf) => { samples[name] = buf; })
+        .catch(() => { /* resta la campana sintetizzata */ });
+    });
+  }
+
   function play(name, settings) {
     if (!settings || !settings.sound) return;
     const c = audio();
     if (!c) return;
+    loadSamples(c);
     const now = c.currentTime + 0.03;
-    const base = (settings.volume ?? 0.7) * 0.22;
+    const volume = settings.volume ?? 0.7;
+    const buf = samples[name];
+    if (buf) {
+      const s = c.createBufferSource();
+      const g = c.createGain();
+      s.buffer = buf;
+      g.gain.value = volume * (SAMPLE_GAIN[name] ?? 0.35);
+      s.connect(g);
+      g.connect(c.destination);
+      s.start(now);
+      return;
+    }
+    const base = volume * 0.22;
     (SEQUENCES[name] || []).forEach(([f, dt, dur, v = 1]) => bell(c, f, now + dt, dur, base * v));
   }
 
   /** Va chiamata dentro un gesto dell'utente: i browser bloccano l'audio prima. */
-  function unlock() { audio(); }
+  function unlock() { const c = audio(); if (c) loadSamples(c); }
 
   F.sound = { play, unlock, context: audio };
 })(window.Fokus);

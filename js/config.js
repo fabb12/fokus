@@ -113,6 +113,7 @@ window.Fokus = window.Fokus || {};
     { id: 'engineroom', group: 'travel',  name: 'Sala motori',           hint: 'Il battito potente dei diesel di bordo.' },
     { id: 'carrain',    group: 'travel',  name: 'Pioggia in auto',       hint: 'Gocce ovattate sul tetto, regolari.' },
     { id: 'drone',      group: 'mood',    name: 'Ambient drone',         hint: 'Un accordo lento e caldo che si apre e si chiude.' },
+    { id: 'bowls',      group: 'mood',    name: 'Campane tibetane',      hint: 'Rintocchi lunghi che si sovrappongono e svaniscono piano.' },
   ];
 
   /** Esercizi per la pausa attiva. `s` = durata in secondi. */
