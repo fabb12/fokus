@@ -54,7 +54,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   └── sessions-2026-12.json
   ```
   Ogni salvataggio è un commit, quindi hai anche la cronologia completa. La sincronizzazione è bidirezionale: puoi usare Fokus su più computer e lo storico si unisce senza perdere nulla. Il token resta solo nel tuo browser e viene inviato soltanto a `api.github.com`.
-- **Funziona offline** (service worker) ed è installabile come app.
+- **Funziona offline** (service worker) ed è **installabile come app** (PWA) su computer, Android e iPhone. Quando il browser lo permette compare in alto un piccolo pulsante **Installa**; su iPhone/iPad spiega come fare da Safari (Condividi → «Aggiungi alla schermata Home»). Se Fokus è già installata il pulsante non compare. L'installazione richiede che la pagina sia servita in https (per esempio con GitHub Pages), non aperta da file.
 
 ### Scorciatoie da tastiera
 

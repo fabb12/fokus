@@ -868,3 +868,23 @@ body:not(.running) .sway { animation-duration: 9s !important; }
 @media (prefers-reduced-motion: reduce) {
   .ring-halo, .seg, .planet-glow, .caustic, .sway, .slosh .wave { animation: none !important; }
 }
+
+/* ---------- Pulsante Installa (PWA) ---------- */
+.install-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 14px 0 12px;
+  border-radius: 13px; border: 1px solid color-mix(in srgb, var(--a) 45%, var(--border));
+  background: color-mix(in srgb, var(--a) 12%, var(--surface)); color: var(--text);
+  font: 600 13px var(--font); cursor: pointer;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  transition: background .2s, transform .2s, border-color .2s;
+  animation: installIn .5s var(--ease) both;
+}
+.install-btn[hidden] { display: none; }
+.install-btn:hover { background: color-mix(in srgb, var(--a) 22%, var(--surface)); transform: translateY(-1px); }
+.install-btn svg { width: 17px; height: 17px; }
+@keyframes installIn { from { opacity: 0; transform: translateY(-6px); } }
+@media (max-width: 560px) {
+  .install-btn { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 12px; }
+  .install-btn span { display: none; }
+}
+body.zen .install-btn { display: none; }

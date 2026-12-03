@@ -3,13 +3,17 @@
  * I file dell'app vengono serviti dalla cache e aggiornati in background
  * (stale-while-revalidate). Le chiamate a GitHub non passano mai dalla cache.
  */
-const CACHE = 'fokus-v9';
+const CACHE = 'fokus-v10';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/styles.css',
   'assets/icon.svg',
+  'assets/icon-192.png',
+  'assets/icon-512.png',
+  'assets/icon-maskable-512.png',
+  'assets/apple-touch-icon.png',
   'js/config.js',
   'js/storage.js',
   'js/sound.js',

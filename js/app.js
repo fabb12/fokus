@@ -435,6 +435,50 @@
     svg.addEventListener('pointerleave', () => { if (!drag) svg.classList.remove('grab'); });
   }
 
+  /* ---------- Installazione come app (PWA) ----------
+   * Il pulsante compare solo quando il browser offre l'installazione
+   * (beforeinstallprompt) o su iPhone/iPad in Safari, e mai se Fokus
+   * è già aperta come app installata.
+   */
+  function bindInstall() {
+    const btn = $('#installBtn');
+    let deferred = null;
+    const standalone = () => ['standalone', 'window-controls-overlay', 'fullscreen', 'minimal-ui']
+      .some((m) => window.matchMedia && matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const show = (on) => { btn.hidden = !on || standalone(); };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();          // niente banner automatico: decide l'utente
+      deferred = e;
+      show(true);
+    });
+    window.addEventListener('appinstalled', () => {
+      deferred = null;
+      show(false);
+      toast('Fokus è installata: la trovi tra le tue app.');
+    });
+    btn.addEventListener('click', async () => {
+      if (deferred) {
+        const e = deferred;
+        deferred = null;
+        show(false);
+        e.prompt();
+        try {
+          const { outcome } = await e.userChoice;
+          if (outcome !== 'accepted') toast('Puoi installarla quando vuoi dal menu del browser.');
+        } catch (_) { /* ignorato */ }
+      } else if (ios) {
+        toast('In Safari tocca Condividi, poi «Aggiungi alla schermata Home».');
+      }
+    });
+    // Safari su iOS non ha beforeinstallprompt: lì mostriamo le istruzioni.
+    if (ios && !standalone()) show(true);
+    // Se l'app viene aperta come finestra installata, il pulsante sparisce.
+    if (window.matchMedia) matchMedia('(display-mode: standalone)').addEventListener?.('change', () => show(!!deferred || ios));
+  }
+
   /* ---------- Tutto in una schermata ----------
    * Al 100% di zoom la pagina deve stare nella finestra senza barra di scorrimento:
    * il quadrante si adatta all'altezza libera e, solo se non basta, si nascondono
@@ -1516,6 +1560,7 @@
   bindStats();
   restore();
   bindFit();
+  bindInstall();
   askJoin(F.together.parse(location.hash));
   scheduleSync(1500);
 
