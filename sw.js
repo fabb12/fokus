@@ -6,7 +6,7 @@
  * quelli scelti, le campanelle subito). Le chiamate a GitHub non passano mai
  * dalla cache.
  */
-const CACHE = 'fokus-v15';
+const CACHE = 'fokus-v16';
 const AUDIO_CACHE = 'fokus-audio-v1'; // separata: sopravvive agli aggiornamenti dell'app
 const ASSETS = [
   './',
@@ -27,6 +27,7 @@ const ASSETS = [
   'js/together.js',
   'js/github.js',
   'js/panels.js',
+  'js/tilt.js',
   'js/dials.js',
   'js/glyphs.js',
   'js/fx.js',

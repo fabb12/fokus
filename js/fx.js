@@ -30,6 +30,17 @@
 
   /* ---------- Le cifre dell'ora come ostacolo ---------- */
   const TEXT_FX = { classic: 1, segments: 1, orbit: 1, bloom: 1 };
+
+  // Inclinazione del telefono (tilt.js): il pelo del liquido resta orizzontale,
+  // gocce, granelli e petali cadono verso il basso vero, le bolle salgono verso l'alto vero.
+  const tilted = () => !!(F.tilt && F.tilt.active);
+  const tiltLevel = () => (tilted() ? F.tilt.level : 0);
+  const fallDir = () => (tilted() ? [Math.sin(F.tilt.fall), Math.cos(F.tilt.fall)] : [0, 1]);
+  function surfaceAt(style, x) {
+    const a = tiltLevel();
+    const mid = style === 'orb' ? C + (112 - st.frac * 226) / Math.cos(a) : C + (146 - st.frac * 292) / Math.cos(a);
+    return mid - Math.tan(a) * (x - C);
+  }
   let textOn = false;
   const glyphAt = (x, y) => F.glyphs.sample((x + PAD) / SPAN, (y + PAD) / SPAN);
   function glyphNormal(x, y) {           // verso l'esterno della cifra
@@ -175,13 +186,12 @@
     }
 
     if (style === 'liquid' && !document.body.classList.contains('gl-on')) {
-      const surface = C + 146 - frac * 292;
-      if (surface < 300) {
+      const x = C + (rnd() - 0.5) * 200;
+      if (surfaceAt('liquid', x) < 300) {
         emit('bubble', running ? 7 : 1.5, dt, () => {
-          const x = C + (rnd() - 0.5) * 200;
           add({
             kind: 'bubble', x, y: 312 + rnd() * 10, x0: x, vx: 0, vy: -(18 + rnd() * 30),
-            life: 20, size: 1 + rnd() ** 2 * 4.5, phase: rnd() * TAU, wob: 2 + rnd() * 5, surface,
+            life: 20, size: 1 + rnd() ** 2 * 4.5, phase: rnd() * TAU, wob: 2 + rnd() * 5, surface: 1,
           });
         });
       }
@@ -272,13 +282,14 @@
       if (p.age >= p.life) continue;
 
       if (p.kind === 'bubble') {
-        const top = p.surface !== undefined ? p.surface : surface;
+        const top = p.surface && (st.style === 'liquid' || st.style === 'orb') ? surfaceAt(st.style, p.x) : surface;
         if (p.y <= top + p.size) {                 // arriva in superficie: piccolo luccichio
           add({ kind: 'spark', x: p.x, y: top, vx: (rnd() - 0.5) * 10, vy: -6, life: 0.35, size: 0.8 + p.size * 0.3, color: '#ffffff', drag: 2 });
           continue;
         }
         p.vy -= 6 * dt;                            // accelera salendo
         p.y += p.vy * dt;
+        p.x0 += Math.tan(tiltLevel()) * p.vy * dt;  // verso l'alto vero, se il telefono è inclinato
         p.x = p.x0 + Math.sin(p.phase + p.age * 3) * p.wob;
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 0.5;
@@ -296,15 +307,18 @@
         ctx.lineWidth = p.width * (1 - k * 0.6);
         ctx.globalAlpha = (1 - k) ** 1.5 * p.alpha;
         if (p.flat) {                               // sul pelo del liquido: un'ellisse schiacciata
-          ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.22, 0, 0, TAU); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.22, -tiltLevel(), 0, TAU); ctx.stroke();
         } else {
           ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.stroke();
         }
       } else if (p.kind === 'drop') {                // goccia o granello che vola e ricade
-        p.vy += (p.g || 260) * dt;
+        const [gdx, gdy] = fallDir();
+        p.vx += (p.g || 260) * gdx * dt;
+        p.vy += (p.g || 260) * gdy * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.floor !== undefined && p.vy > 0 && p.y >= p.floor) {
-          if (p.splash) add({ kind: 'ripple', x: p.x, y: p.floor, r0: 1, r1: 7 + p.size * 3, life: 0.5, width: 0.8, alpha: 0.6, color: '#ffffff', flat: true });
+        const floor = p.floor !== undefined && (st.style === 'liquid' || st.style === 'orb') ? surfaceAt(st.style, p.x) : p.floor;
+        if (floor !== undefined && p.vx * gdx + p.vy * gdy > 0 && p.y >= floor) {
+          if (p.splash) add({ kind: 'ripple', x: p.x, y: floor, r0: 1, r1: 7 + p.size * 3, life: 0.5, width: 0.8, alpha: 0.6, color: '#ffffff', flat: true });
           continue;
         }
         const k = p.age / p.life;
@@ -344,8 +358,10 @@
         drawPetal(p, k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2);
       } else if (p.kind === 'petal') {
         p.vy = Math.min(p.vy + 26 * dt, 34);       // cade piano, con resistenza dell'aria
-        p.x += (p.vx + Math.sin(p.phase + p.age * 1.8) * 22) * dt;
-        p.y += p.vy * dt;
+        const [gdx, gdy] = fallDir();              // verso il basso vero; di lato ondeggia
+        const side = p.vx + Math.sin(p.phase + p.age * 1.8) * 22;
+        p.x += (side * gdy + p.vy * gdx) * dt;
+        p.y += (p.vy * gdy - side * gdx) * dt;
         p.rot += p.spin * dt;
         if (textOn && (p.landings || 0) < 2 && glyphAt(p.x, p.y + 4 * (p.size || 1))[0] > 0.5) {
           p.landed = true;
@@ -460,7 +476,7 @@
       const R = style === 'orb' ? 128 : 146;
       if (Math.hypot(x - C, y - C) > R) return;
       // pelo del liquido sullo schermo (per l'ampolla, in prospettiva, è una stima)
-      const surface = style === 'orb' ? C + 112 - st.frac * 226 : C + 146 - st.frac * 292;
+      const surface = surfaceAt(style, x);
       const inLiquid = y > surface + 4;
       if (inLiquid) {
         // bolle che si staccano dal dito e salgono
