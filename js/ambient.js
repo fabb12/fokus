@@ -19,6 +19,7 @@
     plane: 0.8, train: 0.8, carrain: 0.79, drone: 0.41,
     whales: 0.65, library: 1.0, cafe: 0.3, laundry: 0.92, aquarium: 1.0,
     highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73, bowls: 0.8,
+    storm: 0.8, cicadas: 0.5, waves: 0.8, waterfall: 0.75, shower: 0.7,
   };
   const rand = Math.random;
   const cache = new Map(); // buffer già generati, per tipo
@@ -718,6 +719,47 @@
         break;
       }
 
+      case 'storm': // Pioggia con tuoni lontani
+        chain(source('pink'), filter('highpass', 400), filter('lowpass', 7000), gain(0.45), out);
+        chain(source('drops'), filter('highpass', 900), gain(0.8), out);
+        chain(source('brown'), filter('lowpass', 250), gain(0.5), out);
+        every(12, 30, (t) => { // brontolio basso che rotola e si spegne
+          burst(t, 'brown', 5 + rand() * 4, 'lowpass', 110 + rand() * 60, 0.35 + rand() * 0.25, out, 0.6 + rand() * 0.8);
+        });
+        break;
+
+      case 'cicadas': { // Frinire continuo, a impulsi rapidi
+        const chirp = gain(0.5);
+        chain(source('white'), filter('bandpass', 4600, 5), filter('bandpass', 4600, 3), chirp, out);
+        lfo(38, 0.35, chirp.gain);
+        const far = gain(0.25);
+        chain(source('white'), filter('bandpass', 5800, 4), far, out);
+        lfo(0.09, 0.1, far.gain);
+        break;
+      }
+
+      case 'waves': { // Onde che salgono e si ritirano
+        const surf = gain(0.55);
+        const lp = filter('lowpass', 1400);
+        chain(source('pink'), lp, surf, out);
+        lfo(0.11, 0.4, surf.gain);
+        lfo(0.11, 800, lp.frequency);
+        chain(source('brown'), filter('lowpass', 200), gain(0.45), out);
+        break;
+      }
+
+      case 'waterfall':
+        chain(source('pink'), filter('highpass', 150), filter('lowpass', 5000), gain(0.8), out);
+        chain(source('brown'), filter('lowpass', 300), gain(0.7), out);
+        chain(source('bubbles'), filter('highpass', 400), gain(0.4), out);
+        break;
+
+      case 'shower':
+        chain(source('white'), filter('highpass', 1200), filter('lowpass', 9000), gain(0.35), out);
+        chain(source('drops'), filter('highpass', 1500), gain(0.7), out);
+        chain(source('pink'), filter('bandpass', 600, 0.8), gain(0.2), out); // il piatto doccia
+        break;
+
       case 'fire': {
         const roar = gain(0.7);
         chain(source('brown'), filter('lowpass', 420), roar, out);
@@ -1062,6 +1104,10 @@
     server: [['server-1', 0.3, 14.7, 10.351], ['server-2', 0.3, 14.7, 10.839], ['server-3', 0.5, 14.7, 11.614]],
     train: [['train-1', 0.3, 14.7, 11.482], ['train-2', 0.3, 14.7, 8.913], ['train-3', 0.3, 14.7, 10.965]],
     underwater: [['underwater-1', 2.1, 14.0, 11.885], ['underwater-2', 6.3, 13.5, 31.623], ['underwater-3', 5.0, 14.7, 23.988]], // senza le due raffiche di bolle
+    cicadas: [['cicadas-1', 0.3, 14.5, 0.363], ['cicadas-2', 0.3, 14.7, 0.363], ['cicadas-3', 0.5, 12.5, 0.355]],
+    waterfall: [['waterfall-1', 0.3, 14.7, 0.55], ['waterfall-2', 0.3, 14.7, 0.638], ['waterfall-3', 0.3, 14.2, 0.49]],
+    shower: [['shower-1', 0.5, 12.4, 0.684], ['shower-2', 0.3, 12.4, 1.012], ['shower-3', 0.3, 12.8, 0.902]],
+    waves: [['waves-1', 0.3, 14.0, 0.902], ['waves-2', 0.5, 13.8, 1.189], ['waves-3', 0.3, 14.5, 1.585]],
     water: [['water-1', 0.3, 14.7, 24.266], ['water-2', 0.3, 14.7, 19.275], ['water-3', 0.3, 14.7, 26.915]],
   };
   // Canto delle balene: i richiami arrivano uno alla volta, in momenti casuali,
@@ -1074,16 +1120,22 @@
       calls: [['bowls-1', 0.03, 14.9, 1.762], ['bowls-2', 0.25, 14.9, 1.116], ['bowls-3', 0.23, 14.9, 1.104],
         ['bowls-4', 0, 11.9, 2.265], ['bowls-5', 0, 11.9, 0.871], ['bowls-6', 0, 11.9, 1.259]],
     },
+    // Temporale lontano: la pioggia costante come fondo e, ogni 12–35 s, un
+    // tuono che rotola in lontananza (rallentato: più grave, più distante).
+    storm: {
+      bed: 'rain', bedGain: 0.9, gap: [12, 35], fadeIn: 0.8, rate: [0.8, 0.95],
+      calls: [['thunder-1', 0, 9.6, 0.542], ['thunder-2', 0, 9.6, 0.784], ['thunder-3', 0, 9.6, 0.595]],
+    },
     whales: {
       bed: 'underwater', bedGain: 0.45, gap: [2, 9],
       calls: [['whales-1', 0.7, 4.6, 4.121], ['whales-1', 6.2, 11.1, 2.917], ['whales-2', 0.7, 5.1, 6.683], ['whales-2', 6.7, 11.35, 3.673], ['whales-3', 0.95, 6.1, 6.761], ['whales-3', 7.45, 12.35, 5.754]],
     },
   };
   // Volume complessivo delle registrazioni, per suono (1 se non indicato).
-  const SAMPLE_LEVEL = { fire: 0.75, underwater: 0.75, whales: 1.3, bowls: 1.4 };
+  const SAMPLE_LEVEL = { fire: 0.75, underwater: 0.75, whales: 1.3, bowls: 1.4, cicadas: 0.7, waves: 0.9, shower: 0.85 };
   // Suoni a cui una piccola variazione di velocità (±3%) aggiunge varietà senza
   // che si senta: acqua, fuoco, pioggia. Motori e voci restano intonati.
-  const DRIFT = new Set(['rain', 'water', 'underwater', 'fire', 'carrain', 'aquarium', 'laundry']);
+  const DRIFT = new Set(['rain', 'water', 'underwater', 'fire', 'carrain', 'aquarium', 'laundry', 'waves', 'waterfall', 'shower']);
   const fileCache = new Map(); // `${file}@${sampleRate}` → Promise<AudioBuffer>
 
   function decode(c, data) {
