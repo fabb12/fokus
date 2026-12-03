@@ -334,29 +334,35 @@ float bubble(vec2 uv, vec2 c, float r) {
 `;
 
   /* ---------------- Liquido (con l'ora immersa) ---------------- */
-  // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento
+  // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento,
+  //     w = inclinazione del pelo del liquido (il telefono inclinato, vedi tilt.js)
   const LIQUID = TEXT + `
 const float R = 0.859;
+
+// Il pelo del liquido senza onde: una retta che resta orizzontale per la gravità vera.
+// Resta alla stessa distanza dal centro, così il volume non cambia.
+float baseY(float x) { return (uX.x + x * sin(uX.w)) / cos(uX.w); }
 
 // La superficie: onde, ondeggiamento, e il liquido che si arrampica sulle cifre.
 float surfY(float x) {
   float t = uTime;
-  float m = txt(vec2(x, uX.x)).b;
-  float ms = txt(vec2(x, uX.x + 0.01)).g;
+  float base = baseY(x);
+  float m = txt(vec2(x, base)).b;
+  float ms = txt(vec2(x, base + 0.01)).g;
   float damp = 1.0 - 0.75 * clamp(m * 1.4, 0.0, 1.0);          // vicino alle cifre le onde si calmano
   float w = (0.014 * sin(x * 6.5 + t * 1.5) + 0.008 * sin(x * 13.0 - t * 2.2) + 0.004 * sin(x * 27.0 + t * 3.1)) * damp;
   w += uX.y * 0.07 * sin(x * 3.2 - uX.z * 6.0);
   for (int i = 0; i < 4; i++) {
     vec4 T = uT[i];
-    w += 0.045 * exp(-max(uX.x - T.y, 0.0) * 2.5) * rippleH(abs(x - T.x), T);   // un tocco in profondità smuove meno la superficie
+    w += 0.045 * exp(-max(base - T.y, 0.0) * 2.5) * rippleH(abs(x - T.x), T);   // un tocco in profondità smuove meno la superficie
   }
-  return uX.x + w + 0.075 * m + 0.04 * ms;
+  return base + w + 0.075 * m + 0.04 * ms;
 }
 
 void main() {
   vec2 uv = dialUV();
   float rr = length(uv), pxs = px();
-  float lvl = uX.x;
+  float lvl = (uX.x + R * abs(sin(uX.w))) / cos(uX.w);        // il punto più alto del pelo
   float ys = surfY(uv.x);
   float depth = ys - uv.y;
   float inside = smoothstep(R + pxs, R - pxs, rr);
@@ -378,7 +384,7 @@ void main() {
   float rg = 0.0; vec2 rdir = vec2(0.0);
   for (int i = 0; i < 4; i++) {
     vec4 T = uT[i];
-    if (T.w <= 0.0 || T.y > lvl) continue;
+    if (T.w <= 0.0 || T.y > baseY(T.x)) continue;
     vec2 dv = uv - T.xy;
     float d = length(dv);
     float k = (exp(-pow((d - T.z * 0.5) * 16.0, 2.0)) - 0.6 * exp(-pow((d - T.z * 0.5 + 0.06) * 16.0, 2.0))) * exp(-T.z * 1.7) * T.w;
@@ -452,7 +458,7 @@ void main() {
 `;
 
   /* ---------------- Ampolla ---------------- */
-  // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento
+  // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento, w = inclinazione
   // L'ora sta su un piano che passa per il centro della sfera, rivolto verso chi guarda.
   const ORB = TEXT + `
 const float RO = 0.8, RI = 0.755;
@@ -465,11 +471,12 @@ float surfH(vec2 xz) {
   float h = 0.007 * sin(xz.x * 9.0 + t * 1.7) + 0.005 * sin(xz.y * 11.0 - t * 1.3) + 0.003 * sin((xz.x + xz.y) * 19.0 + t * 2.6);
   h += uX.y * 0.14 * xz.x * cos(uX.z * 5.0) + uX.y * 0.05 * sin(xz.y * 4.0 + uX.z * 7.0);
   for (int i = 0; i < 4; i++) h += 0.03 * rippleH(length(xz - vec2(uT[i].x * 1.05, 0.0)), uT[i]);   // cerchi dei tocchi
-  vec3 sp = vec3(xz.x, uX.x, xz.y);
+  float base = (uX.x + xz.x * sin(uX.w)) / cos(uX.w);          // inclinato con il telefono
+  vec3 sp = vec3(xz.x, base, xz.y);
   float dz = dot(sp, gFw);
   vec4 T = txt(proj(sp));
   h += exp(-dz * dz * 40.0) * (0.07 * T.b + 0.035 * T.g);       // il liquido si arrampica sulle cifre
-  return uX.x + h;
+  return base + h;
 }
 
 void liquidLayer(inout vec3 C, inout float A, float L, vec3 lc, vec3 extra, float ymid) {
@@ -537,7 +544,7 @@ void main() {
         vec2 e = vec2(0.004, 0.0);
         vec3 ns = normalize(vec3(surfH(ps.xz - e.xy) - surfH(ps.xz + e.xy), 2.0 * e.x, surfH(ps.xz - e.yx) - surfH(ps.xz + e.yx)));
         float fs = 0.02 + 0.98 * pow(1.0 - max(dot(-rd2, ns), 0.0), 5.0);
-        float men = smoothstep(0.025, 0.0, sqrt(max(RI * RI - ps.y * ps.y, 0.0)) - length(ps.xz));
+        float men = smoothstep(0.025, 0.0, RI - length(ps));     // vicino al vetro
         float hug = txt(proj(ps)).g * exp(-pow(dot(ps, gFw), 2.0) * 900.0);   // dove abbraccia le cifre
         surfC = studio(reflect(rd2, ns)) + lc * 0.6 + vec3(1.0) * (men + hug) * 1.5;
         surfA = clamp(fs + 0.12 + (men + hug) * 0.6, 0.0, 1.0);
@@ -746,9 +753,23 @@ void main() {
       const flowing = st.running && f > 0.0005 && f < 0.9995 ? 1 : 0;
       return [top, bot, flowing, st.rot];
     }
-    if (style === 'orb') return [orbLevel(st.shown), st.slosh * st.sloshDir, st.sloshT, 0];
-    if (style === 'liquid') return [-0.859 + st.shown * 1.718, st.slosh * st.sloshDir, st.sloshT, 0];
+    if (style === 'orb') return [orbLevel(st.shown), st.slosh * st.sloshDir, st.sloshT, tiltLevel()];
+    if (style === 'liquid') return [-0.859 + st.shown * 1.718, st.slosh * st.sloshDir, st.sloshT, tiltLevel()];
     return [0, 0, 0, 0];
+  }
+
+  // Inclinazione del telefono (tilt.js): il pelo del liquido resta orizzontale davvero.
+  const tiltLevel = () => (F.tilt && F.tilt.active ? F.tilt.level : 0);
+  let lastTilt = 0;
+  if (F.tilt) {
+    F.tilt.onJolt((ax, ay, k) => {
+      if (!supported || reduce.matches || !SRC[st.style]) return;
+      if (st.style === 'hourglass') { st.spin = Math.max(-7, Math.min(7, st.spin - ax * k * 4)); dirty = true; return; }
+      // uno scossone: il liquido resta indietro e sciaborda dalla parte opposta
+      if (st.slosh < 0.05) { st.sloshT = 0; st.sloshDir = ax >= 0 ? -1 : 1; }
+      st.kick = Math.min(1, (st.kick || 0) + k * (st.style === 'orb' ? 0.9 : 0.5));
+      dirty = true;
+    });
   }
 
   function draw() {
@@ -842,6 +863,7 @@ void main() {
     if (st.shown !== before) dirty = true;
     st.slosh *= Math.exp(-dt * 1.1);
     st.sloshT += dt;
+    if ((want === 'liquid' || want === 'orb') && Math.abs(tiltLevel() - lastTilt) > 4e-4) { lastTilt = tiltLevel(); dirty = true; }
     if (st.kick > 0) {                                // la spinta del dito arriva in un attimo, non di colpo
       const k = Math.min(st.kick, dt * 4);
       st.slosh = Math.min(1, st.slosh + k);

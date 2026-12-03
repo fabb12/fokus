@@ -54,7 +54,7 @@
   /* ---------------- Orbite ---------------- */
   const ORBIT_R = 150;
   const ORBIT_CIRC = 2 * Math.PI * ORBIT_R;
-  let orbitArc, orbitComet, planet, moon;
+  let orbitArc, orbitComet, planet, moon, sky;
 
   function buildOrbit(g, defs) {
     const pg = make('radialGradient', { id: 'planetGrad', cx: '35%', cy: '30%', r: '75%' }, defs);
@@ -64,7 +64,7 @@
     // Stelle di sfondo, disposte in modo deterministico.
     let seed = 7;
     const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    const stars = make('g', { class: 'stars' }, g);
+    const stars = sky = make('g', { class: 'stars' }, g);
     for (let i = 0; i < 26; i++) {
       const r = 20 + rnd() * 150;
       const [x, y] = pt(r, rnd() * 360);
@@ -91,12 +91,31 @@
 
   /* ---------------- Liquido ---------------- */
   const LIQ_R = 146;
-  let liqLevel, liqFace, lastTop = null, sloshTimer = null;
+  let liqLevel, liqFace, lastTop = null, sloshTimer = null, liqFrac = 1, liqTilt = null;
 
+  // Il livello del liquido; con il telefono inclinato il pelo resta orizzontale (tilt.js),
+  // alla stessa distanza dal centro, così il volume non cambia.
+  function placeLiquid() {
+    const a = F.tilt && F.tilt.active ? F.tilt.level : 0;
+    const top = C + (LIQ_R - liqFrac * LIQ_R * 2) / Math.cos(a);
+    liqLevel.style.transform = a
+      ? `translate(${C}px, ${top.toFixed(2)}px) rotate(${(-a * 180 / Math.PI).toFixed(2)}deg) translate(${-C}px, 0px)`
+      : `translateY(${top.toFixed(2)}px)`;
+    liqTilt = a;
+  }
+  function slosh() {
+    liqFace.classList.remove('slosh');
+    void liqFace.getBoundingClientRect();
+    liqFace.classList.add('slosh');
+    clearTimeout(sloshTimer);
+    sloshTimer = setTimeout(() => liqFace.classList.remove('slosh'), 1800);
+  }
+
+  // Le onde sono molto più larghe del quadrante: inclinate (telefono inclinato) lo coprono comunque.
   function wavePath(amp) {
-    let d = `M0 0 Q42.5 ${-amp} 85 0`;
-    for (let x = 170; x <= 680; x += 85) d += ` T${x} 0`;
-    return `${d} L680 420 L0 420 Z`;
+    let d = `M-510 0 Q-467.5 ${-amp} -425 0`;
+    for (let x = -340; x <= 1190; x += 85) d += ` T${x} 0`;
+    return `${d} L1190 900 L-510 900 Z`;
   }
 
   function buildLiquid(g, defs) {
@@ -135,6 +154,7 @@
   const PETALS = 12;
   const petalEls = [];
   const ruffleEls = [];
+  const leanEls = [];
   let lastPetals = '';
 
   function buildBloom(g) {
@@ -142,7 +162,9 @@
     const d = 'M170 74 C144 60 144 32 170 18 C196 32 196 60 170 74 Z';
     for (let i = 0; i < PETALS; i++) {
       const rot = make('g', { transform: `rotate(${i * (360 / PETALS)} ${C} ${C})` }, flower);
-      const pg = make('g', { class: 'sway' }, rot);           // ogni petalo ondeggia per conto suo
+      const lean = make('g', {}, rot);                       // pende verso il basso vero (tilt.js)
+      leanEls.push(lean);
+      const pg = make('g', { class: 'sway' }, lean);           // ogni petalo ondeggia per conto suo
       pg.style.animationDelay = `${(-i * 0.73) % 5}s`;
       pg.style.animationDuration = `${4 + (i % 4) * 0.7}s`;
       const ru = make('g', { class: 'ruffle' }, pg);         // si scuote quando lo tocchi
@@ -215,16 +237,11 @@
       orbitElapsed = elapsed;
       orbitPose();
     } else if (style === 'liquid') {
-      const top = C + LIQ_R - frac * LIQ_R * 2;
-      liqLevel.style.transform = `translateY(${top.toFixed(2)}px)`;
+      liqFrac = frac;
+      placeLiquid();
       // Un salto di livello (tempo spostato a mano) fa ondeggiare il liquido.
-      if (lastTop !== null && Math.abs(top - lastTop) > 6) {
-        liqFace.classList.remove('slosh');
-        void liqFace.getBoundingClientRect();
-        liqFace.classList.add('slosh');
-        clearTimeout(sloshTimer);
-        sloshTimer = setTimeout(() => liqFace.classList.remove('slosh'), 1800);
-      }
+      const top = C + LIQ_R - frac * LIQ_R * 2;
+      if (lastTop !== null && Math.abs(top - lastTop) > 6) slosh();
       lastTop = top;
     } else if (style === 'bloom') {
       const key = (frac * PETALS).toFixed(2);
@@ -240,6 +257,52 @@
   }
 
   function reset() { segLit = -1; lastPetals = ''; }
+
+  /* ---------------- Inclinazione del telefono (tilt.js) ----------------
+   * Liquido: il pelo resta orizzontale e uno scossone lo fa sciabordare.
+   * Fioritura: i petali pendono un poco verso il basso vero.
+   * Orbite: le stelle di sfondo si spostano appena, come viste in prospettiva.
+   */
+  let leanAt = 0, flowerRot = 0, lastLean = '', lastSky = '';
+  const tiltStyle = () => document.body.dataset.dial;
+  if (F.tilt) {
+    F.tilt.onFrame(() => {
+      const style = tiltStyle();
+      if (style === 'liquid' && liqLevel && !document.body.classList.contains('gl-on')) {
+        if (Math.abs(F.tilt.level - (liqTilt || 0)) > 0.002) {
+          liqLevel.style.transition = 'none';                   // segue il telefono senza ritardo
+          placeLiquid();
+        }
+      } else if (style === 'bloom' && leanEls.length) {
+        const m = Math.min(1, Math.hypot(F.tilt.gx, F.tilt.gy));
+        const now = performance.now();
+        if (now - leanAt > 250) {                                // la rotazione lenta del fiore
+          leanAt = now;
+          const flower = leanEls[0].closest('.flower');
+          const t = flower && getComputedStyle(flower).transform;
+          if (t && t !== 'none') { const v = t.match(/-?[\d.e]+/g).map(Number); flowerRot = Math.atan2(v[1], v[0]) * 180 / Math.PI; } else flowerRot = 0;
+        }
+        const down = 180 - F.tilt.fall * 180 / Math.PI;          // dove punta la gravità (gradi, da ore 12)
+        const key = `${Math.round(down)}|${(m * 20) | 0}|${Math.round(flowerRot)}`;
+        if (key === lastLean) return;
+        lastLean = key;
+        leanEls.forEach((el, i) => {
+          const pa = i * (360 / PETALS) + flowerRot;
+          const lean = 9 * m * Math.sin((down - pa) * Math.PI / 180);
+          el.setAttribute('transform', `rotate(${lean.toFixed(2)} ${C} 80)`);
+        });
+      } else if (style === 'orbit' && sky) {
+        const key = `${(F.tilt.gx * 6).toFixed(1)},${(F.tilt.gy * 6).toFixed(1)}`;
+        if (key === lastSky) return;
+        lastSky = key;
+        sky.setAttribute('transform', `translate(${key})`);
+      }
+    });
+    F.tilt.onJolt((ax, ay, k) => {
+      if (!motion() || !liqFace || tiltStyle() !== 'liquid' || document.body.classList.contains('gl-on')) return;
+      if (k > 0.1) slosh();
+    });
+  }
 
   /* ---------------- Al tocco ----------------
    * x, y nel viewBox 340×340; kind 'tap' (un tocco) o 'move' (dito che scorre, con velocità vx, vy).
@@ -341,13 +404,7 @@
       return;
     }
 
-    if (style === 'liquid' && liqFace && !document.body.classList.contains('gl-on') && kind === 'tap') {
-      liqFace.classList.remove('slosh');
-      void liqFace.getBoundingClientRect();
-      liqFace.classList.add('slosh');
-      clearTimeout(sloshTimer);
-      sloshTimer = setTimeout(() => liqFace.classList.remove('slosh'), 1800);
-    }
+    if (style === 'liquid' && liqFace && !document.body.classList.contains('gl-on') && kind === 'tap') slosh();
   }
 
   /** Piccola anteprima statica per il selettore nelle impostazioni. */
