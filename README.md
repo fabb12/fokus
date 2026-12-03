@@ -19,7 +19,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   Oppure durate personalizzate.
 - **Respiro guidato** durante le pause (4 s inspira, 4 s espira) e suggerimenti per staccare davvero.
 - **6 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo).
-- **Sposta il tempo quando vuoi**: con i pulsanti **−5 / −1 / +1 / +5** sotto il quadrante (o i tasti `+` e `−`) aggiungi o togli minuti anche a sessione avviata. Puoi anche **trascinare il punto bianco** (o l’anello, in qualunque stile) per impostare il tempo che resta, a scatti di un minuto. Le statistiche contano solo il tempo davvero trascorso.
+- **Sposta il tempo quando vuoi**: **trascina il punto bianco** (o l’anello, in qualunque stile) per impostare il tempo che resta, a scatti di un minuto, anche a sessione avviata. Da tastiera, `+` e `−` aggiungono o tolgono un minuto. Le statistiche contano solo il tempo davvero trascorso.
 - **Modalità zen** a schermo intero: restano solo il tempo e l’attività.
 - **Suoni morbidi** generati con la Web Audio API (nessun file audio) e **notifiche** del browser quando sei su un’altra scheda.
 - **Statistiche**: sessioni e minuti di oggi, giorni consecutivi, grafico degli ultimi 7 giorni, tempo per attività.
