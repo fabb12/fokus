@@ -9,13 +9,13 @@
 (function (F) {
   'use strict';
 
-  const SECONDS = 9;
+  const SECONDS = 20; // buffer di riserva, solo se il browser non supporta AudioWorklet
   // Guadagno per suono, calibrato perché a parità di volume abbiano un'intensità simile.
   const LEVEL = {
     brown: 0.9, pink: 0.67, white: 0.45, rain: 0.8, water: 0.75, underwater: 0.48, fire: 0.72,
     fan: 0.79, ac: 0.79, server: 0.62, generator: 0.92, dryer: 0.56,
     plane: 0.8, train: 0.8, carrain: 0.79, drone: 0.41,
-    whales: 0.65, library: 1.2, cafe: 1.1, laundry: 0.92, aquarium: 1.0,
+    whales: 0.65, library: 1.0, cafe: 0.3, laundry: 0.92, aquarium: 1.0,
     highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73,
   };
   const rand = Math.random;
@@ -209,13 +209,316 @@
     return cache.get(key);
   }
 
+  /* ---------- Generatore in tempo reale (AudioWorklet) ----------
+   * Tutti i rumori e le texture (gocce, crepitii, bolle, ruote del treno, voci)
+   * sono calcolati campione per campione sul thread audio: il suono non è mai
+   * un file o un buffer che si ripete, quindi non c'è alcun effetto loop.
+   * La funzione viene serializzata e caricata come modulo da un Blob.
+   */
+  function workletMain() {
+    const TAU = Math.PI * 2;
+    const rnd = Math.random;
+
+    // Formanti (Hz) di vocali tipiche: a, e, i, o, u, schwa, æ, ʌ
+    const VOWELS = [
+      [730, 1090, 2440], [530, 1840, 2480], [270, 2290, 3010], [570, 840, 2410],
+      [300, 870, 2240], [500, 1500, 2500], [660, 1720, 2410], [640, 1190, 2390],
+    ];
+
+    /** Risonatore a due poli: la "cavità" che dà il timbro della vocale. */
+    class Reso {
+      constructor() { this.y1 = 0; this.y2 = 0; this.a1 = 0; this.a2 = 0; this.g = 0; }
+      set(f, bw) {
+        const r = Math.exp(-Math.PI * bw / sampleRate);
+        this.a1 = -2 * r * Math.cos(TAU * f / sampleRate);
+        this.a2 = r * r;
+        this.g = 1 - r;
+      }
+      run(x) {
+        const y = this.g * x - this.a1 * this.y1 - this.a2 * this.y2;
+        this.y2 = this.y1; this.y1 = y;
+        return y;
+      }
+    }
+
+    /**
+     * Una persona che parla (o sussurra) in lontananza: frasi fatte di sillabe
+     * consonante + vocale, con intonazione che scende verso la fine della frase,
+     * accenti casuali e pause di lunghezza variabile tra una frase e l'altra.
+     */
+    class Talker {
+      constructor(whisper) {
+        const female = rnd() < 0.5;
+        this.whisper = whisper;
+        this.base = female ? 170 + rnd() * 70 : 90 + rnd() * 50;
+        this.fscale = female ? 1.14 : 1;
+        this.gain = 0.3 + rnd() * 0.7;              // chi è vicino e chi è lontano
+        this.rate = 0.8 + rnd() * 0.45;             // c'è chi parla svelto e chi lento
+        this.res = [new Reso(), new Reso(), new Reso()];
+        this.bw = [90, 110, 160];
+        this.F = VOWELS[5].map((x) => x * this.fscale);
+        this.T = this.F.slice();
+        this.res.forEach((r, i) => r.set(this.F[i], this.bw[i]));
+        this.ph = 0; this.tilt = 0; this.env = 0; this.target = 0; this.noise = 0;
+        this.pitch = this.base; this.pitchT = this.base; this.decl = 0;
+        this.state = 'pause'; this.left = 0; this.k = 0;
+        this.seg = (rnd() * sampleRate * 4) | 0;    // ognuno attacca quando vuole
+      }
+      next() {
+        const sr = sampleRate;
+        if (this.state === 'cons') {
+          this.state = 'vowel';
+          const v = VOWELS[(rnd() * VOWELS.length) | 0];
+          this.T = v.map((x) => x * this.fscale * (0.94 + rnd() * 0.12));
+          this.target = 0.55 + rnd() * 0.45;
+          this.noise = this.whisper ? 1 : 0.05;
+          const accent = rnd() < 0.22 ? 0.22 + rnd() * 0.15 : 0;
+          this.pitchT = this.base * (1 + this.decl + (rnd() - 0.5) * 0.18 + accent);
+          this.decl -= 0.025;
+          this.left--;
+          this.seg = sr * (0.06 + rnd() * 0.17) / this.rate;
+        } else if (this.state === 'vowel' && this.left > 0) {
+          this.state = 'cons';
+          const fric = rnd() < 0.45;                 // s, f, sc… oppure p, t, k
+          this.target = fric ? 0.3 : 0.04;
+          this.noise = 1;
+          this.T = fric ? [2600 + rnd() * 1800, 4200 + rnd() * 1500, 6000] : [1200 + rnd() * 900, 2400, 3500];
+          this.seg = sr * (fric ? 0.05 + rnd() * 0.07 : 0.02 + rnd() * 0.04) / this.rate;
+        } else if (this.state === 'pause') {
+          this.state = 'cons';
+          this.left = 2 + ((rnd() * 13) | 0);
+          this.decl = 0.1 + rnd() * 0.08;
+          this.target = 0.15; this.noise = 1;
+          this.seg = sr * 0.04;
+        } else {
+          this.state = 'pause';
+          this.target = 0;
+          // pausa breve tra frasi, o lunga quando la parola passa a un altro
+          this.seg = sr * (rnd() < 0.3 ? 1.5 + rnd() * 5 : 0.15 + rnd() * 0.7);
+        }
+        this.seg |= 0;
+      }
+      sample() {
+        if (--this.seg <= 0) this.next();
+        this.env += (this.target - this.env) * 0.0022;
+        this.pitch += (this.pitchT - this.pitch) * 0.0007;
+        if ((this.k++ & 31) === 0) {
+          for (let i = 0; i < 3; i++) {
+            this.F[i] += (this.T[i] - this.F[i]) * 0.14;
+            this.res[i].set(this.F[i], this.bw[i]);
+          }
+        }
+        if (this.env < 0.0005 && this.target === 0) return 0;
+        // Sorgente glottale: dente di sega morbido + soffio.
+        this.ph += (this.pitch * (1 + (rnd() - 0.5) * 0.012)) / sampleRate;
+        if (this.ph >= 1) this.ph -= 1;
+        this.tilt += ((1 - 2 * this.ph) - this.tilt) * 0.25;
+        const src = this.tilt * (1 - this.noise) + (rnd() * 2 - 1) * this.noise * 0.55;
+        const x = src * this.env;
+        const y = this.res[0].run(x) + this.res[1].run(x) * 0.7 + this.res[2].run(x) * 0.35;
+        return y * this.gain;
+      }
+    }
+
+    /** Motore di "grani": brevi eventi sonori (gocce, scoppiettii, bolle…). */
+    function engine() {
+      const live = [];
+      return {
+        push(g) {
+          g.N = Math.max(1, (g.len * sampleRate) | 0);
+          g.n = g.N; g.i = 0;
+          g.delay = ((g.delay || 0) * sampleRate) | 0;
+          g.env = 1;
+          g.d = Math.exp(-1 / (g.N * (g.k || 0.25)));
+          g.w = TAU * (g.f || 70) / sampleRate;
+          g.ph = 0;
+          live.push(g);
+        },
+        run() {
+          let o = 0;
+          for (let j = live.length - 1; j >= 0; j--) {
+            const g = live[j];
+            if (g.delay > 0) { g.delay--; continue; }
+            let v;
+            switch (g.type) {
+              case 'noise': v = (rnd() * 2 - 1); break;
+              case 'sine': v = Math.sin(g.ph); g.ph += g.w; break;
+              case 'mix': v = Math.sin(g.ph) * g.sw + (rnd() * 2 - 1) * (1 - g.sw); g.ph += g.w; break;
+              case 'thump': v = Math.sin(g.ph) * 0.8 + (rnd() * 2 - 1) * 0.45; g.ph += g.w; break;
+              default: { // bolla: tono che sale, inviluppo a campana
+                const k = g.i / g.N;
+                g.ph += g.w * (1 + k * g.rise);
+                const s = Math.sin(Math.PI * k);
+                v = Math.sin(g.ph) * s * s;
+              }
+            }
+            o += v * g.amp * (g.type === 'bubble' ? 1 : g.env);
+            g.env *= g.d; g.i++;
+            if (--g.n <= 0) { live[j] = live[live.length - 1]; live.pop(); }
+          }
+          return o;
+        },
+      };
+    }
+
+    function make(p) {
+      const sr = sampleRate;
+      const chance = (rate) => rnd() < rate / sr;
+      switch (p.kind) {
+        case 'white':
+          return () => (rnd() * 2 - 1) * 0.5;
+        case 'brown': {
+          let last = 0;
+          return () => { last = (last + 0.02 * (rnd() * 2 - 1)) / 1.02; return last * 3.5; };
+        }
+        case 'pink': {
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          return () => {
+            const w = rnd() * 2 - 1;
+            b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759;
+            b2 = 0.969 * b2 + w * 0.153852;    b3 = 0.8665 * b3 + w * 0.3104856;
+            b4 = 0.55 * b4 + w * 0.5329522;    b5 = -0.7616 * b5 - w * 0.016898;
+            const o = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+            b6 = w * 0.115926;
+            return o;
+          };
+        }
+        case 'drops': { // pioggia: gocce di ogni misura, con un'intensità che respira
+          const e = engine();
+          let dens = 1, drift = 0;
+          return () => {
+            if (chance(2)) { drift += (rnd() - 0.5) * 0.08; drift = Math.max(-0.35, Math.min(0.35, drift)); }
+            dens += (1 + drift - dens) * 0.00005;
+            if (chance(95 * dens)) e.push({ type: 'noise', len: 0.002 + rnd() * 0.01, amp: 0.04 + rnd() ** 3 * 0.5, k: 0.25 });
+            if (chance(3.5)) e.push({ type: 'sine', f: 1500 + rnd() * 2500, len: 0.03, amp: 0.05, k: 0.2 });
+            return e.run();
+          };
+        }
+        case 'patter': {
+          const e = engine();
+          return () => {
+            if (chance(160)) e.push({ type: 'mix', f: 180 + rnd() * 260, len: 0.006 + rnd() * 0.02, amp: 0.05 + rnd() ** 2 * 0.35, k: 0.18, sw: 0.7 });
+            return e.run();
+          };
+        }
+        case 'bubbles': {
+          const e = engine();
+          return () => {
+            if (chance(7)) e.push({ type: 'bubble', f: 300 + rnd() * 700, len: 0.02 + rnd() * 0.05, amp: 0.08 + rnd() * 0.22, rise: 0.9 });
+            return e.run();
+          };
+        }
+        case 'fizz': {
+          const e = engine();
+          return () => {
+            if (chance(45)) e.push({ type: 'bubble', f: 900 + rnd() * 1800, len: 0.006 + rnd() * 0.012, amp: 0.03 + rnd() * 0.1, rise: 0.6 });
+            return e.run();
+          };
+        }
+        case 'crackle': {
+          const e = engine();
+          return () => {
+            if (chance(3)) {
+              const n = 2 + ((rnd() * 9) | 0);
+              for (let k = 0; k < n; k++) {
+                e.push({ type: 'noise', len: 0.0005 + rnd() * 0.003, amp: 0.1 + rnd() ** 2 * 0.7, k: 0.3, delay: rnd() * 0.35 });
+              }
+            }
+            if (chance(0.8)) e.push({ type: 'mix', f: 500 + rnd() * 900, len: 0.04, amp: 0.45, k: 0.12, sw: 0.33 });
+            return e.run();
+          };
+        }
+        case 'clacks': { // treno: "ta-tam" sui giunti, con velocità che varia appena
+          const e = engine();
+          let next = (rnd() * sr) | 0, drift = 0;
+          return () => {
+            if (--next <= 0) {
+              drift = Math.max(-0.06, Math.min(0.06, drift + (rnd() - 0.5) * 0.012));
+              const a = 0.55 + rnd() * 0.2;
+              e.push({ type: 'thump', len: 0.09, amp: a, k: 0.16 });
+              e.push({ type: 'thump', len: 0.09, amp: a * 0.8, k: 0.16, delay: 0.12 + rnd() * 0.02 });
+              if (rnd() < 0.2) e.push({ type: 'noise', len: 0.25, amp: 0.05, k: 0.3, delay: 0.05 });
+              next = (sr * 1.125 * (1 + drift)) | 0;
+            }
+            return e.run();
+          };
+        }
+        case 'babble': {
+          const ts = Array.from({ length: Math.max(1, p.voices || 4) }, () => new Talker(!!p.whisper));
+          const norm = 1 / Math.sqrt(ts.length);
+          return () => { let s = 0; for (let i = 0; i < ts.length; i++) s += ts[i].sample(); return s * norm; };
+        }
+        default:
+          return () => 0;
+      }
+    }
+
+    class FokusGen extends AudioWorkletProcessor {
+      constructor(options) {
+        super();
+        const p = options.processorOptions || {};
+        this.alive = true;
+        this.port.onmessage = (e) => { if (e.data === 'stop') this.alive = false; };
+        // Il treno è mono (stesso ritmo a destra e a sinistra); il resto è stereo vero.
+        this.gens = [make(p), p.kind === 'clacks' ? null : make(p)];
+      }
+      process(_inputs, outputs) {
+        if (!this.alive) return false;
+        const out = outputs[0];
+        const L = out[0], R = out[1];
+        const g0 = this.gens[0], g1 = this.gens[1];
+        for (let i = 0; i < L.length; i++) {
+          const a = g0();
+          L[i] = a;
+          if (R) R[i] = g1 ? g1() : a;
+        }
+        return true;
+      }
+    }
+    registerProcessor('fokus-gen', FokusGen);
+  }
+
+  const workletReady = new WeakMap(); // contesto audio → Promise<boolean>
+
+  /** Carica il generatore nel contesto audio (una volta sola). */
+  function prepare(c) {
+    if (!workletReady.has(c)) {
+      const p = (async () => {
+        if (!c.audioWorklet || typeof AudioWorkletNode === 'undefined') return false;
+        const code = `(${workletMain.toString()})();`;
+        // Blob URL sul web; data URL quando la pagina è aperta dal disco (file://).
+        const blob = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        const urls = [blob, `data:application/javascript;charset=utf-8,${encodeURIComponent(code)}`];
+        try {
+          for (const url of urls) {
+            try { await c.audioWorklet.addModule(url); return true; } catch (_) { /* prova il prossimo */ }
+          }
+          return false;
+        } finally { URL.revokeObjectURL(blob); }
+      })();
+      workletReady.set(c, p);
+    }
+    return workletReady.get(c);
+  }
+
   /* ---------- Grafi audio ---------- */
 
-  function build(c, id) {
+  function build(c, id, live = false) {
     const out = c.createGain();
     const nodes = [];
 
-    const source = (kind) => {
+    const source = (kind, opts = {}) => {
+      if (live) {
+        // Generato in tempo reale: mai uguale a sé stesso, nessun loop.
+        const n = new AudioWorkletNode(c, 'fokus-gen', {
+          numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+          processorOptions: { kind, ...opts },
+        });
+        n.stop = () => { n.port.postMessage('stop'); n.disconnect(); };
+        nodes.push(n);
+        return n;
+      }
+      if (kind === 'babble') kind = 'pink';
       const s = c.createBufferSource();
       s.buffer = buffer(c, kind);
       s.loop = true;
@@ -297,11 +600,17 @@
       chain(conv, g, out);
       return conv;
     };
-    // Brusio di voci lontane: rumore sulle formanti della voce, modulato a sillabe.
-    const murmur = (voices, cutoff, level) => {
+    // Brusio di voci: persone sintetizzate con formanti vocali (vedi Talker),
+    // allontanate da un filtro e messe nella stanza con il riverbero.
+    const murmur = (voices, cutoff, level, whisper = false, room = null) => {
       const lp = filter('lowpass', cutoff);
       const bus = gain(level);
       chain(lp, bus, out);
+      if (room) bus.connect(room);
+      if (live) {
+        chain(source('babble', { voices, whisper }), filter('highpass', whisper ? 400 : 120), lp);
+        return;
+      }
       for (let v = 0; v < voices; v++) {
         const g = gain(0);
         const env = source('syllables');
@@ -312,6 +621,52 @@
         [[base, 4], [base * 2.6, 5]].forEach(([f, q]) => noise.connect(filter('bandpass', f, q)).connect(g));
         g.connect(lp);
       }
+    };
+
+    /* Piccoli eventi realistici, usati dai "luoghi" */
+    const pageTurn = (t, dest) => {
+      const f = burst(t, 'pink', 0.45, 'bandpass', 1800, 0.06, dest, 0.12);
+      f.frequency.setValueAtTime(1600, t);
+      f.frequency.exponentialRampToValueAtTime(3800, t + 0.4);
+      for (let i = 0; i < 5; i++) burst(t + 0.05 + rand() * 0.3, 'white', 0.025, 'highpass', 4000, 0.018, dest, 0.002);
+    };
+    const footsteps = (t, dest, level = 0.12) => {
+      const n = 4 + ((rand() * 7) | 0);
+      const gap = 0.48 + rand() * 0.14;
+      for (let i = 0; i < n; i++) {
+        const a = level * Math.sin(Math.PI * (i + 0.5) / n); // si avvicina e si allontana
+        const ts = t + i * gap + rand() * 0.03;
+        burst(ts, 'brown', 0.12, 'lowpass', 320, a, dest, 0.004);
+        burst(ts + 0.01, 'white', 0.03, 'bandpass', 2600, a * 0.12, dest, 0.002);
+      }
+    };
+    const typing = (t, dest) => {
+      let ts = t;
+      const n = 6 + ((rand() * 22) | 0);
+      for (let i = 0; i < n; i++) {
+        ts += rand() < 0.12 ? 0.35 + rand() * 0.4 : 0.07 + rand() * 0.16;
+        burst(ts, 'white', 0.03, 'bandpass', 2000 + rand() * 1500, 0.014, dest, 0.001);
+        burst(ts, 'brown', 0.04, 'lowpass', 400, 0.02, dest, 0.001);
+      }
+    };
+    const chairScrape = (t, dest, level = 0.05) => {
+      const dur = 0.4 + rand() * 0.5;
+      const f = burst(t, 'pink', dur, 'bandpass', 700, level, dest, 0.08);
+      f.Q.value = 5;
+      f.frequency.setValueAtTime(600 + rand() * 300, t);
+      f.frequency.exponentialRampToValueAtTime(380 + rand() * 120, t + dur);
+    };
+    const cough = (t, dest) => {
+      [0, 0.28].forEach((dt, i) => {
+        const f = burst(t + dt, 'pink', 0.2, 'bandpass', 520, i ? 0.05 : 0.07, dest, 0.008);
+        f.Q.value = 1.4;
+      });
+    };
+    const cupDown = (t, dest) => {
+      burst(t, 'brown', 0.08, 'lowpass', 260, 0.12, dest, 0.002);
+      const f = 1900 + rand() * 900;
+      tone(t + 0.005, 'sine', [[0, f]], 0.18, 0.018, dest);
+      tone(t + 0.005, 'sine', [[0, f * 2.4]], 0.1, 0.008, dest);
     };
 
     switch (id) {
@@ -472,48 +827,89 @@
         chain(source('brown'), lp, gain(1.1), out);
         lfo(0.06, 110, lp.frequency);
         chain(source('pink'), filter('lowpass', 450), gain(0.35), out);
-        const wet = reverb(4.5, 0.9);
-        const dry = gain(0.35);
-        const song = filter('lowpass', 1400);
-        chain(song, dry, out);
-        song.connect(wet);
-        every(5, 12, (t) => {
+        // L'oceano: riverbero lunghissimo ed eco che rimbalza lontano.
+        const ocean = reverb(6, 1);
+        const echo = c.createDelay(2);
+        echo.delayTime.value = 0.55;
+        const fb = gain(0.38);
+        const echoLp = filter('lowpass', 700);
+        chain(echo, echoLp, fb, echo);
+        echoLp.connect(ocean);
+        const song = gain(1);
+        chain(song, filter('lowpass', 1500), gain(0.3), out);
+        song.connect(ocean);
+        song.connect(echo);
+        const call = (t) => {
           const r = rand();
-          const f = 120 + rand() * 160;
-          const dur = 2.5 + rand() * 3;
-          const path = r < 0.45
-            ? [[0, f], [dur * 0.4, f * 1.9], [dur, f * 1.2]]           // lamento che sale e scende
-            : r < 0.75 ? [[0, f * 2.2], [dur * 0.7, f * 3.6]]            // richiamo verso l'alto
-              : [[0, f * 1.6], [dur * 0.5, f * 0.8], [dur, f * 0.6]];    // canto grave
-          tone(t, 'sine', path, dur, 0.18, song, dur * 0.3);
-          tone(t, 'triangle', path.map(([dt, x]) => [dt, x * 2.01]), dur, 0.03, song, dur * 0.3);
+          const f = 110 + rand() * 170;
+          const dur = 2 + rand() * 3.5;
+          const path = r < 0.45 ? [[0, f], [dur * 0.45, f * 1.9], [dur, f * 1.15]]   // lamento che sale e scende
+            : r < 0.75 ? [[0, f * 2], [dur * 0.8, f * 3.4]]                           // richiamo verso l'alto
+              : [[0, f * 1.6], [dur * 0.5, f * 0.75], [dur, f * 0.55]];               // canto grave
+          const o = c.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(path[0][1], t);
+          path.slice(1).forEach(([dt, x]) => o.frequency.exponentialRampToValueAtTime(x, t + dt));
+          const vib = c.createOscillator();
+          vib.frequency.value = 3 + rand() * 4;
+          chain(vib, gain(f * 0.02), o.frequency);
+          const tone1 = filter('lowpass', path[0][1] * 2.5, 4);             // timbro che segue la nota
+          path.slice(1).forEach(([dt, x]) => tone1.frequency.exponentialRampToValueAtTime(x * 2.5, t + dt));
+          const g = gain(0);
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(0.16, t + dur * 0.3);
+          g.gain.setValueAtTime(0.16, t + dur * 0.7);
+          g.gain.linearRampToValueAtTime(0, t + dur);
+          chain(o, tone1, g, song);
+          o.start(t); vib.start(t);
+          o.stop(t + dur + 0.1); vib.stop(t + dur + 0.1);
+        };
+        // Le balene cantano a frasi: qualche richiamo ravvicinato, poi silenzio.
+        every(7, 16, (t) => {
+          const n = 1 + ((rand() * 3) | 0);
+          let ts = t;
+          for (let i = 0; i < n; i++) { call(ts); ts += 2.5 + rand() * 3; }
         });
+        every(12, 30, (t) => tone(t, 'sawtooth', [[0, 90 + rand() * 40], [0.35, 70]], 0.45, 0.05, song, 0.05)); // grugniti
         chain(source('bubbles'), filter('lowpass', 900), gain(0.25), out);
         break;
       }
 
       /* --- Luoghi --- */
       case 'library': {
-        chain(source('brown'), filter('lowpass', 220), gain(0.35), out);      // tono della stanza
-        chain(source('pink'), filter('bandpass', 900, 0.5), gain(0.04), out); // aerazione
-        murmur(5, 900, 0.5);
-        every(5, 14, (t) => burst(t, 'pink', 0.35 + rand() * 0.2, 'highpass', 1800, 0.05)); // pagine
-        every(9, 22, (t) => tone(t, 'sine', [[0, 180 + rand() * 60]], 0.12, 0.02));       // sedia, passi
+        const room = reverb(1.8, 0.5);                                       // sala ampia e silenziosa
+        chain(source('brown'), filter('lowpass', 180), gain(0.32), out);      // tono della stanza
+        chain(source('pink'), filter('bandpass', 700, 0.5), gain(0.03), out); // aerazione
+        murmur(4, 2200, 0.32, true, room);                                     // sussurri
+        murmur(2, 700, 0.12, false, room);                                     // qualcuno parla piano, lontano
+        every(5, 14, (t) => pageTurn(t, room));
+        every(12, 30, (t) => footsteps(t, room, 0.1));
+        every(15, 40, (t) => typing(t, room));
+        every(25, 60, (t) => chairScrape(t, room, 0.035));
+        every(45, 100, (t) => cough(t, room));
         break;
       }
 
       case 'cafe': {
-        chain(source('brown'), filter('lowpass', 260), gain(0.45), out);
-        murmur(10, 1700, 0.75);
-        const clinkBus = reverb(1.2, 0.35);
-        every(1.5, 5, (t) => {
+        const room = reverb(1.1, 0.55);
+        chain(source('brown'), filter('lowpass', 240), gain(0.42), out);
+        murmur(12, 2400, 0.62, false, room);                                   // sala piena di gente
+        murmur(2, 3400, 0.22, false, room);                                    // il tavolo accanto
+        every(1.2, 4.5, (t) => {                                               // tazzine e cucchiaini
           const f = 2400 + rand() * 1800;
-          const peak = 0.015 + rand() * 0.025;
-          tone(t, 'sine', [[0, f]], 0.35, peak, clinkBus);
+          const peak = 0.012 + rand() * 0.022;
+          tone(t, 'sine', [[0, f]], 0.35, peak, room);
           tone(t, 'sine', [[0, f * 2.71]], 0.2, peak * 0.5, out);
-          if (rand() < 0.4) tone(t + 0.12, 'sine', [[0, f * 1.06]], 0.3, peak * 0.7, out);
+          if (rand() < 0.4) tone(t + 0.1 + rand() * 0.08, 'sine', [[0, f * 1.06]], 0.3, peak * 0.7, out);
         });
-        every(25, 50, (t) => burst(t, 'white', 2.5, 'highpass', 3000, 0.035, out, 0.3)); // macchina del caffè
+        every(5, 14, (t) => cupDown(t, room));
+        every(10, 25, (t) => chairScrape(t, room, 0.045));
+        every(18, 40, (t) => footsteps(t, room, 0.08));
+        every(30, 70, (t) => burst(t, 'white', 2.5 + rand() * 1.5, 'highpass', 3000, 0.035, room, 0.3)); // vapore del latte
+        every(60, 120, (t) => {                                                // macinacaffè
+          const f = burst(t, 'pink', 2.5, 'bandpass', 1600, 0.05, room, 0.1);
+          f.Q.value = 2;
+        });
         break;
       }
 
@@ -619,7 +1015,9 @@
 
   /* ---------- API ---------- */
 
-  function play(id, volume = 0.5) {
+  let pending = null; // suono in preparazione (il generatore si carica in modo asincrono)
+
+  async function play(id, volume = 0.5) {
     if (!id || id === 'off' || !LEVEL[id]) { stop(); return; }
     const c = F.sound.context();
     if (!c) return;
@@ -628,16 +1026,23 @@
       active.out.gain.setTargetAtTime(target, c.currentTime, 0.15);
       return;
     }
+    if (pending && pending.id === id) { pending.target = target; return; }
     stop();
-    const graph = build(c, id);
+    const me = { id, target };
+    pending = me;
+    const live = await prepare(c);
+    if (pending !== me) return; // nel frattempo è stato scelto altro o fermato
+    pending = null;
+    const graph = build(c, id, live);
     if (!graph) return;
     graph.out.gain.value = 0.0001;
     graph.out.connect(c.destination);
-    graph.out.gain.setTargetAtTime(target, c.currentTime, 0.6); // dissolvenza in entrata
+    graph.out.gain.setTargetAtTime(me.target, c.currentTime, 0.6); // dissolvenza in entrata
     active = { id, ...graph };
   }
 
   function stop() {
+    pending = null;
     if (!active) return;
     const a = active;
     active = null;
@@ -651,5 +1056,5 @@
     }, 1500);
   }
 
-  F.ambient = { play, stop, build, LEVEL, get playing() { return active ? active.id : null; } };
+  F.ambient = { play, stop, build, prepare, LEVEL, get playing() { return active ? active.id : null; } };
 })(window.Fokus);
