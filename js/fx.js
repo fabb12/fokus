@@ -1,7 +1,9 @@
 /**
  * Fokus — effetti animati del quadrante su <canvas>: scintille che si staccano
  * dal punto dell'anello, bolle che salgono nel liquido, petali che cadono,
- * stelle cadenti e polvere di cometa. Usa i colori del tema in tempo reale,
+ * stelle cadenti e polvere di cometa. Le particelle interagiscono con le cifre
+ * dell'ora (glyphs.js): le scintille ci rimbalzano e le fanno brillare, i petali
+ * ci si posano e poi scivolano giù. Usa i colori del tema in tempo reale,
  * si ferma quando la scheda non è visibile e rispetta "riduci movimento".
  */
 (function (F) {
@@ -25,13 +27,55 @@
   let last = 0, colorAt = 0;
   const st = { style: 'classic', frac: 1, elapsed: 0, running: false };
   let openPetals = -1, nextStar = 4, lastPetalAt = 0;
+
+  /* ---------- Le cifre dell'ora come ostacolo ---------- */
+  const TEXT_FX = { classic: 1, segments: 1, orbit: 1, bloom: 1 };
+  let textOn = false;
+  const glyphAt = (x, y) => F.glyphs.sample((x + PAD) / SPAN, (y + PAD) / SPAN);
+  function glyphNormal(x, y) {           // verso l'esterno della cifra
+    const e = 3;
+    const gx = glyphAt(x + e, y)[1] - glyphAt(x - e, y)[1];
+    const gy = glyphAt(x, y + e)[1] - glyphAt(x, y - e)[1];
+    const l = Math.hypot(gx, gy);
+    return l > 1e-4 ? [-gx / l, -gy / l] : [0, -1];
+  }
+  /** Una particella che entra in una cifra rimbalza fuori e la fa luccicare. */
+  function bounce(p, glint) {
+    if (!textOn || glyphAt(p.x, p.y)[0] < 0.5) return;
+    const [nx, ny] = glyphNormal(p.x, p.y);
+    const vn = p.vx * nx + p.vy * ny;
+    if (vn < 0) { p.vx -= 1.7 * vn * nx; p.vy -= 1.7 * vn * ny; }
+    p.vx *= 0.55; p.vy *= 0.55;
+    p.x += nx * 1.5; p.y += ny * 1.5;
+    if (glint && !p.hit) {
+      p.hit = true;
+      add({ kind: 'glint', x: p.x, y: p.y, life: 0.3 + rnd() * 0.3, size: 3 + p.size * 2.2, color: p.color || colorB });
+    }
+  }
+
+  /* ---------- La luce della grafica sulle cifre ---------- */
+  // La testa dell'anello (o la cometa) illumina il lato delle cifre rivolto verso di lei.
+  let timeEl = null, rectAt = -1e9, tRect = null, dRect = null, lightOn = false;
+  function light(t) {
+    const on = !!TEXT_FX[st.style] && st.style !== 'bloom' && st.frac > 0.003;
+    if (!timeEl) timeEl = document.getElementById('time');
+    if (!timeEl) return;
+    if (!on) { if (lightOn) { timeEl.style.removeProperty('--gx'); timeEl.style.removeProperty('--gy'); lightOn = false; } return; }
+    if (t - rectAt > 500 || !tRect) { tRect = timeEl.getBoundingClientRect(); dRect = canvas.parentNode.getBoundingClientRect(); rectAt = t; }
+    if (!tRect.width || !dRect.width) return;
+    const [x, y] = pt(140, st.frac * 360);
+    const px = dRect.left + x / 340 * dRect.width, py = dRect.top + y / 340 * dRect.height;
+    timeEl.style.setProperty('--gx', `${((px - tRect.left) / tRect.width * 100).toFixed(1)}%`);
+    timeEl.style.setProperty('--gy', `${((py - tRect.top) / tRect.height * 100).toFixed(1)}%`);
+    lightOn = true;
+  }
   const acc = {}; // accumulatori di emissione (particelle per secondo → frazioni)
 
   function init(dial) {
     canvas = document.createElement('canvas');
     canvas.className = 'fx';
     canvas.setAttribute('aria-hidden', 'true');
-    dial.insertBefore(canvas, dial.querySelector('.dial-center'));
+    dial.appendChild(canvas);                       // sopra le cifre: le particelle ci si posano
     ctx = canvas.getContext('2d');
     resize();
     if ('ResizeObserver' in window) new ResizeObserver(resize).observe(dial);
@@ -87,6 +131,16 @@
       });
     }
 
+    if ((style === 'classic' || style === 'segments') && running && textOn && frac > 0.003) {
+      const [x, y] = pt(style === 'classic' ? 140 : 135, style === 'classic' ? frac * 360 : (Math.ceil(frac * 60) - 0.5) * 6);
+      emit('dart', finalMinute ? 4 : 1.6, dt, () => {
+        // una scintilla parte dalla testa e va a colpire le cifre
+        const tx = C + (rnd() - 0.5) * 150, ty = C + (rnd() - 0.5) * 36;
+        const l = Math.hypot(tx - x, ty - y) || 1, sp = 120 + rnd() * 70;
+        add({ kind: 'spark', x, y, vx: (tx - x) / l * sp, vy: (ty - y) / l * sp, life: 2.4, size: 1 + rnd() * 1.1, color: rnd() < 0.5 ? colorA : colorB, drag: 0.35, dart: true });
+      });
+    }
+
     if (style === 'segments' && running && frac > 0.003) {
       const [x, y] = pt(150, (Math.ceil(frac * 60) - 0.5) * 6);
       emit('glint', 10, dt, () => add({
@@ -120,7 +174,7 @@
       }
     }
 
-    if (style === 'liquid') {
+    if (style === 'liquid' && !document.body.classList.contains('gl-on')) {
       const surface = C + 146 - frac * 292;
       if (surface < 300) {
         emit('bubble', running ? 7 : 1.5, dt, () => {
@@ -131,6 +185,13 @@
           });
         });
       }
+    }
+
+    if (style === 'bloom' && running && textOn) {
+      emit('drift', 0.22, dt, () => add({
+        kind: 'petal', x: 90 + rnd() * 160, y: 18 + rnd() * 30, vx: (rnd() - 0.5) * 10, vy: 4,
+        rot: rnd() * Math.PI * 2, spin: (rnd() - 0.5) * 2, life: 9, size: 0.38 + rnd() * 0.22, phase: rnd() * TAU,
+      }));
     }
 
     if (style === 'bloom') {
@@ -174,9 +235,12 @@
 
   function drawPetal(p, alpha) {
     ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
     ctx.translate(p.x, p.y);
     ctx.rotate(p.rot);
-    ctx.scale(0.9, 0.9 * (0.55 + 0.45 * Math.abs(Math.cos(p.phase + p.age * 2.2)))); // si gira nell'aria
+    const sz = 0.9 * (p.size || 1);
+    const turn = p.landed ? 0.42 : 0.55 + 0.45 * Math.abs(Math.cos(p.phase + p.age * 2.2)); // si gira nell'aria; posato sta piatto
+    ctx.scale(sz, sz * turn);
     const g = ctx.createLinearGradient(0, -28, 0, 28);
     g.addColorStop(0, colorB);
     g.addColorStop(1, colorA);
@@ -223,15 +287,52 @@
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, Math.max(0.4, p.size * 0.28), 0, TAU); ctx.fill();
+      } else if (p.kind === 'glint') {               // luccichio sulle cifre
+        const k = p.age / p.life;
+        const a = Math.sin(Math.PI * Math.min(1, k));
+        const s = p.size * (0.5 + 0.5 * a);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = a * 0.35;
+        ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.9, 0, TAU); ctx.fill();
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y);
+        ctx.moveTo(p.x, p.y - s * 0.7); ctx.lineTo(p.x, p.y + s * 0.7);
+        ctx.stroke();
+      } else if (p.kind === 'petal' && p.landed) {   // posato su una cifra: aspetta, poi scivola giù
+        p.rest -= dt;
+        if (p.rest <= 0) {
+          p.x += p.slide * dt;
+          p.y += 5 * dt;
+          if (glyphAt(p.x, p.y + 4 * (p.size || 1))[0] < 0.5) { p.landed = false; p.vy = 6; p.vx = p.slide; }
+        }
+        p.rot += (Math.round(p.rot / Math.PI) * Math.PI + Math.PI / 2 - p.rot) * Math.min(1, dt * 3);
+        const k = p.age / p.life;
+        drawPetal(p, k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2);
       } else if (p.kind === 'petal') {
         p.vy = Math.min(p.vy + 26 * dt, 34);       // cade piano, con resistenza dell'aria
         p.x += (p.vx + Math.sin(p.phase + p.age * 1.8) * 22) * dt;
         p.y += p.vy * dt;
         p.rot += p.spin * dt;
+        if (textOn && (p.landings || 0) < 2 && glyphAt(p.x, p.y + 4 * (p.size || 1))[0] > 0.5) {
+          p.landed = true;
+          p.landings = (p.landings || 0) + 1;
+          p.rest = 1.5 + rnd() * 2.5;
+          p.slide = (glyphNormal(p.x, p.y + 4)[0] >= 0 ? 1 : -1) * (6 + rnd() * 8);
+          p.life = Math.max(p.life, p.age + p.rest + 4);
+          add({ kind: 'glint', x: p.x, y: p.y, life: 0.4, size: 4, color: colorB });
+        }
         const k = p.age / p.life;
         drawPetal(p, k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25);
       } else if (p.kind === 'star') {
         p.x += p.vx * dt; p.y += p.vy * dt;
+        if (textOn && p.age - (p.lg || 0) > 0.03 && glyphAt(p.x, p.y)[0] > 0.5) {
+          p.lg = p.age;
+          add({ kind: 'glint', x: p.x, y: p.y, life: 0.5, size: 4 + rnd() * 3, color: '#ffffff' });
+        }
         const k = p.age / p.life;
         const a = Math.sin(Math.PI * k);
         const tx = p.x - p.vx * 0.12, ty = p.y - p.vy * 0.12;
@@ -248,6 +349,7 @@
         const damp = Math.exp(-(p.drag || 1) * dt);
         p.vx *= damp; p.vy *= damp;
         p.x += p.vx * dt; p.y += p.vy * dt;
+        bounce(p, p.dart || rnd() < 0.15);
         const k = p.age / p.life;
         let a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
         if (p.twinkle) a *= 0.6 + 0.4 * Math.sin(p.age * 9 + p.x);
@@ -280,6 +382,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale);
+    textOn = !!(F.glyphs && TEXT_FX[st.style] && !reduce.matches && F.glyphs.update() >= 0);
+    light(t);
     if (!off) spawn(dt);
     step(dt);
     canvas.dataset.dirty = '1';

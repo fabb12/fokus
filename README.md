@@ -18,15 +18,18 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   | Flow 90 | 90 min | 20 min | 30 min | 2 sessioni |
   Oppure durate personalizzate.
 - **Respiro guidato** durante le pause (4 s inspira, 4 s espira) e suggerimenti per staccare davvero.
-- **11 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo, fino alle scene 3D — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo). Ogni stile ha animazioni proprie: scintille che si staccano dal punto dell'anello, un'onda di luce lungo i segmenti, stelle cadenti e polvere di cometa, bolle, riflessi e onde nel liquido (che ondeggia se sposti il tempo), petali che ondeggiano e cadono quando si chiudono. Tutto segue i colori del tema e si ferma con l'impostazione di sistema “riduci movimento”.
-- **5 quadranti 3D realistici**, disegnati in tempo reale sulla scheda grafica (WebGL, nessuna libreria e nessuna immagine):
-  - *Pianeta*: un pianeta con continenti, nuvole, calotte polari, luci delle città sul lato notturno e atmosfera; l’anello che lo circonda (con le sue ombre) si spegne col passare del tempo.
-  - *Orizzonte*: il mare al tramonto. Il sole scende e tocca l’acqua allo scadere; cielo, nuvole e riflessi sulle onde cambiano colore e alla fine spuntano le stelle.
-  - *Buco nero*: un disco di gas incandescente con la luce piegata dalla gravità (si vede anche il retro del disco, sopra e sotto l’ombra) ed effetto Doppler; la parte accesa del disco è il tempo che resta.
+- **8 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo, fino alle scene 3D — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo). Ogni stile ha animazioni proprie: scintille che si staccano dal punto dell'anello, un'onda di luce lungo i segmenti, stelle cadenti e polvere di cometa, bolle, riflessi e onde nel liquido (che ondeggia se sposti il tempo), petali che ondeggiano e cadono quando si chiudono. Tutto segue i colori del tema e si ferma con l'impostazione di sistema “riduci movimento”.
+- **2 quadranti 3D realistici**, disegnati in tempo reale sulla scheda grafica (WebGL, nessuna libreria e nessuna immagine):
   - *Clessidra*: vetro, legno e sabbia che scende davvero, con il livello calcolato sul volume dei bulbi.
   - *Ampolla*: una sfera di vetro con un liquido luminoso che cala piano, con rifrazione, caustiche, bollicine e un’ombra colorata; se sposti il tempo il liquido ondeggia.
 
   La risoluzione si adatta da sola alla potenza del dispositivo e, a timer fermo, le scene vanno a mezzo ritmo per risparmiare batteria. Se il browser non supporta WebGL questi stili non compaiono.
+- **La grafica interagisce con le cifre dell’ora.** Le cifre vengono ridisegnate in una texture nascosta (`glyphs.js`), così la scena conosce la loro forma:
+  - *Liquido* e *Ampolla*: l’ora è immersa nel liquido. Sotto il pelo le cifre ondeggiano, si ingrandiscono e prendono il colore del liquido, con caustiche e bollicine attaccate ai bordi. La superficie si arrampica lungo le cifre e si calma attorno a loro, le bollicine le scansano e, quando il livello scende, le cifre riemergono bagnate, con le gocce.
+  - *Clessidra*: la sabbia già scesa si posa sui bordi superiori delle cifre, sempre più spessa, e qualche granello scivola giù.
+  - *Anello* e *Segmenti*: la testa dell’anello lancia scintille che rimbalzano sulle cifre e le fanno luccicare, e illumina il lato delle cifre rivolto verso di lei (come la cometa in *Orbite*).
+  - *Fioritura*: i petali cadono, si posano sulle cifre e dopo un po’ scivolano giù; il polline ci rimbalza sopra.
+  - *Orbite*: le stelle cadenti lasciano un luccichio quando passano sulle cifre.
 - **Sposta il tempo quando vuoi**: **trascina il punto bianco** (o l’anello, in qualunque stile) per impostare il tempo che resta, a scatti di un minuto, anche a sessione avviata. Da tastiera, `+` e `−` aggiungono o tolgono un minuto. Le statistiche contano solo il tempo davvero trascorso.
 - **Tutto in una schermata**: al 100% di zoom la pagina si adatta all’altezza della finestra senza barra di scorrimento. Il quadrante si ridimensiona e, solo sugli schermi più bassi, si nascondono gli accessori (scorciatoie, consiglio, etichette; in pausa resta visibile solo l’esercizio in corso). Lo scorrimento torna solo se ingrandisci molto.
 - **Temi colore** (*Impostazioni → Tema colori* o tasto `T`): Aurora, Tramonto, Oceano, Foresta, Neon, Brace, Pastello, Notte dorata, Monocromo, oppure **Personalizzato**, con la sfumatura di ogni fase e lo sfondo scelti con il selettore colore.
@@ -102,7 +105,8 @@ fokus/
 │   ├── panels.js         # viste di statistiche, storico e ritmo
 │   ├── dials.js          # stili grafici del quadrante
 │   ├── fx.js             # particelle animate del quadrante (canvas)
-│   ├── gl.js             # quadranti 3D realistici (shader WebGL)
+│   ├── glyphs.js         # la forma delle cifre, per farle toccare dalla grafica
+│   ├── gl.js             # Liquido, Clessidra e Ampolla in WebGL (shader)
 │   └── app.js            # interfaccia e logica delle fasi
 ├── assets/
 │   └── icon.svg          # icona dell’app
