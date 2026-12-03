@@ -45,6 +45,12 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 
 - **Obiettivo e verifica**: oltre all’attività scrivi *cosa vuoi aver fatto alla fine* (es. «finita la bozza»). Quando il cerchio si chiude rispondi con un clic: ✓ fatto, ◐ in parte, ✕ no. Le statistiche misurano i **risultati**, non solo i minuti.
 - **Taccuino delle distrazioni** (`D`): un pensiero ti distrae? Lo scrivi in una riga e torni al lavoro. Durante il focus il taccuino resta nascosto; in pausa lo ritrovi e decidi: fatto, più tardi o elimina. Il numero di distrazioni finisce nello storico.
+- **Restare sul progetto** (*Impostazioni → Restare sul progetto*, attivo di default):
+  - *Progetto principale*: indichi il progetto su cui vuoi restare. Accanto all’obiettivo compare un’etichetta (◆ nome del progetto; «?» se non hai ancora detto se l’attività ne fa parte, «fuori» se non ne fa parte); la prima volta che avvii un focus su un’attività nuova Fokus te lo chiede e poi se lo ricorda (un clic sull’etichetta per cambiare). Se non scrivi nessuna attività, si lavora al progetto principale.
+  - *Controlli durante il focus*: ogni 15 minuti circa (regolabile), in un momento a caso, Fokus chiede «Sei ancora sul pezzo?». Rispondi *Sì, ci sono* o *Mi ero distratto*; senza risposta entro 2 minuti conta come «nessuna risposta». Se sei su un’altra finestra arriva una notifica (il permesso viene chiesto al primo focus). Mai nei primi 3 minuti né negli ultimi 2.
+  - Nelle statistiche: minuti di oggi sul progetto, quota del focus dedicata al progetto e percentuale di «ci sono» ai controlli; nello storico ogni sessione mostra progetto e controlli.
+
+  Una pagina web non può vedere quali app o siti stai usando: i controlli si basano sulla tua risposta onesta, che è proprio ciò che ti riporta al compito.
 - **Nota di ripartenza**: a fine sessione scrivi dove ti sei fermato. La nota resta sotto l’attività e **ricompare negli ultimi 30 secondi di pausa**, così riparti subito.
 - **Ritmo su misura**: Fokus analizza le sessioni degli ultimi 30 giorni per fascia oraria (mattina, pomeriggio, sera, notte). Se arrivi in fondo quasi sempre ti propone di allungare, se ti fermi spesso di accorciare. Con il **ritmo adattivo** la durata viene applicata da sola.
 - **Mappa dell’energia**: una griglia giorno × ora delle ultime 8 settimane mostra quando ti concentri meglio, con il consiglio della finestra di 2 ore più produttiva.

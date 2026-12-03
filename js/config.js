@@ -46,6 +46,9 @@ window.Fokus = window.Fokus || {};
     dialStyle: 'classic', // minimal | classic | segments | orbit | liquid | bloom
     theme: 'aurora',      // id di F.THEMES, oppure 'custom'
     customTheme: null,    // { bg, focus: [a, b], short: [a, b], long: [a, b] }
+    mainProject: '',      // progetto principale: il tempo su cui vuoi restare
+    checkins: true,       // durante il focus, ogni tanto: «sei ancora sul pezzo?»
+    checkinEvery: 15,     // minuti, in media, tra un controllo e l'altro
   };
 
   /**

@@ -421,6 +421,24 @@ dialog.confirm { width: min(92vw, 380px); }
 .intent-input:focus, .intent-input:not(:placeholder-shown) { color: var(--text); }
 .intent-input::placeholder { color: var(--faint); }
 
+/* Progetto principale: a cosa conta l'attività (nella riga dell'obiettivo, senza rubare altezza) */
+.project-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 45%;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font: 400 12px var(--font); cursor: pointer; transition: border-color .3s, color .3s, background .3s;
+}
+.project-chip:hover { background: var(--surface); color: var(--text); }
+.project-chip i { flex: none; width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); background: var(--faint); }
+.project-chip strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.project-chip span { flex: none; color: var(--faint); }
+.project-chip[data-on="true"] { border-color: color-mix(in srgb, var(--a) 45%, transparent); color: var(--text); }
+.project-chip[data-on="true"] i { background: var(--a); }
+.project-chip[data-on="false"] { border-style: dashed; }
+.project-chip[data-on="false"] strong { text-decoration: line-through; text-decoration-color: var(--faint); }
+body.zen .project-chip { display: none; }
+.fields.off { opacity: .45; pointer-events: none; }
+.h-project { color: var(--muted); }
+
 /* Nota "riparti da": sempre visibile nel focus, nelle pause solo negli ultimi 30 s */
 .resume {
   display: flex; align-items: center; gap: 10px; margin: 10px auto 0; max-width: 100%;

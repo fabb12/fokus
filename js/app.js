@@ -58,6 +58,8 @@
     distract: $('#distractDialog'),
     ambient: $('#ambientDialog'),
     together: $('#togetherDialog'),
+    checkin: $('#checkinDialog'),
+    project: $('#projectChip'),
   };
 
   let mode = 'focus';
@@ -147,6 +149,7 @@
     F.gl.update(dialStyle(), frac, elapsedS);
 
     el.top.style.width = `${(1 - frac) * 100}%`;
+    maybeCheckin();
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
     // Negli ultimi 30 s di pausa ricompare la nota "riparti da".
     el.body.classList.toggle('resume-soon', mode !== 'focus' && timer.running && remaining > 0 && remaining < 30000);
@@ -157,7 +160,7 @@
       const txt = fmt(secs);
       el.time.textContent = txt;
       const icon = timer.running ? '▶ ' : timer.started ? '❚❚ ' : '';
-      document.title = `${icon}${txt} · ${F.MODES[mode].title} — Fokus`;
+      document.title = `${checkin ? '❓ Ci sei? · ' : ''}${icon}${txt} · ${F.MODES[mode].title} — Fokus`;
       updateEndsAt();
       drawFavicon(frac);
       updateRoutine(remaining, duration);
@@ -340,9 +343,18 @@
     return true;
   }
 
-  const toggle = () => {
-    if (lockedTogether()) return;
-    if (timer.running) pause(); else start();
+  let starting = false;
+  const toggle = async () => {
+    if (lockedTogether() || starting) return;
+    if (timer.running) { pause(); return; }
+    if (mode === 'focus' && !timer.started) {
+      starting = true;
+      try {
+        await askCheckinPermission();
+        await askProject();
+      } finally { starting = false; }
+    }
+    start();
   };
 
   /* ---------- Spostare il tempo: ±minuti e trascinamento del quadrante ---------- */
@@ -551,6 +563,7 @@
    * Le sessioni interrotte sotto il minuto non vengono registrate.
    */
   function finishFocus(completed) {
+    dropCheckin();
     const now = Date.now();
     const elapsed = timer.elapsed;
     const cur = state.current || { id: null, start: now - elapsed, pauses: 0, distractions: 0 };
@@ -575,6 +588,8 @@
       pauses: cur.pauses,
       distractions: cur.distractions,
       completed,
+      ...(project() ? { project: project(), onProject: onProject() } : {}),
+      ...(cur.checks ? { checks: cur.checks } : {}),
     });
     renderGoal();
     renderResume();
@@ -584,7 +599,7 @@
   /** Se c'è un focus iniziato e non finito, lo registra come interrotto. */
   function abandonFocus() {
     if (mode === 'focus' && timer.started && timer.remaining > 0) finishFocus(false);
-    else if (mode === 'focus') state.current = null;
+    else if (mode === 'focus') { dropCheckin(); state.current = null; }
   }
 
   function complete() {
@@ -689,11 +704,12 @@
   }
 
   /** Dialog di conferma interno (al posto di window.confirm). Restituisce una Promise<boolean>. */
-  function askConfirm(title, text, okLabel = 'Conferma') {
+  function askConfirm(title, text, okLabel = 'Conferma', cancelLabel = 'Annulla') {
     const d = $('#confirmDialog');
     $('#confirmTitle').textContent = title;
     $('#confirmText').textContent = text;
     $('#confirmOk').textContent = okLabel;
+    $('#confirmCancel').textContent = cancelLabel;
     d.returnValue = '';
     d.showModal();
     return new Promise((resolve) => {
@@ -706,6 +722,183 @@
     void el.task.offsetWidth; // riavvia l'animazione
     el.task.classList.add('nudge');
     toast('Suggerimento: scrivi su cosa ti stai concentrando.');
+  }
+
+  /* =====================================================================
+     Restare sul progetto: progetto principale e controlli durante il focus
+     ===================================================================== */
+
+  const CHECK_ANSWER_MS = 120000;   // tempo per rispondere, poi conta come «nessuna risposta»
+  const CHECK_FIRST_MS = 3 * 60000; // mai nei primi minuti del focus…
+  const CHECK_TAIL_MS = 2 * 60000;  // …né negli ultimi
+  const CHECK_NEVER = Number.MAX_SAFE_INTEGER;
+  let checkin = null;               // controllo in attesa di risposta: { at, tick, note }
+
+  const project = () => (S().mainProject || '').trim();
+  const taskKey = (t) => (t || '').trim().toLowerCase();
+
+  /** L'attività fa parte del progetto principale? true, false o null (non si sa ancora). */
+  function onProject(task = el.task.value) {
+    const p = project().toLowerCase();
+    const k = taskKey(task);
+    if (!p || !k) return null;
+    const known = (state.projectTasks || {})[k];
+    if (typeof known === 'boolean') return known;
+    return k.includes(p) || p.includes(k) ? true : null;
+  }
+
+  /** Ricorda la risposta per questa attività (le ultime 200). */
+  function setOnProject(task, value) {
+    const k = taskKey(task);
+    if (!k) return;
+    const map = state.projectTasks || (state.projectTasks = {});
+    delete map[k];
+    map[k] = value;
+    const keys = Object.keys(map);
+    if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((x) => delete map[x]);
+    F.store.save(state);
+    renderProject();
+  }
+
+  function renderProject() {
+    const p = project();
+    el.project.hidden = !p;
+    if (!p) return;
+    const v = onProject();
+    el.project.dataset.on = v === null ? '' : String(v);
+    const tag = v === false ? 'fuori' : v === null ? '?' : '';
+    el.project.innerHTML = `<i aria-hidden="true"></i><strong>${esc(p)}</strong>${tag ? `<span>${tag}</span>` : ''}`;
+    const what = v === true ? 'fa parte del progetto principale' : v === false ? 'non fa parte del progetto principale' : 'non hai ancora detto se fa parte del progetto principale';
+    el.project.title = taskKey(el.task.value)
+      ? `Questa attività ${what} «${p}». Clicca per cambiare.`
+      : `Progetto principale: «${p}». Scrivi su cosa lavori: Fokus ti chiederà se ne fa parte.`;
+    el.project.setAttribute('aria-label', el.project.title);
+  }
+
+  function toggleOnProject() {
+    const task = el.task.value.trim();
+    if (!task) { el.task.focus(); toast('Scrivi prima su cosa ti concentri.'); return; }
+    const next = onProject() !== true;
+    setOnProject(task, next);
+    toast(next ? `«${task}» conta per «${project()}».` : `«${task}» non conta per «${project()}».`);
+  }
+
+  /** Prima di un nuovo focus: l'attività fa parte del progetto principale? */
+  async function askProject() {
+    const p = project();
+    if (!p) return;
+    const task = el.task.value.trim();
+    if (!task) {
+      // Nessuna attività scritta: si lavora al progetto principale.
+      el.task.value = p;
+      state.task = p;
+      renderProject();
+      toast(`Attività: «${p}», il tuo progetto principale.`);
+      return;
+    }
+    if (onProject() !== null) return;
+    const yes = await askConfirm(
+      `«${task}» fa parte di «${p}»?`,
+      'Fokus se lo ricorda per questa attività, così sa quanto tempo dedichi davvero al progetto principale.',
+      'Sì, fa parte',
+      'No, è altro',
+    );
+    setOnProject(task, yes);
+    if (!yes) toast(`Va bene: questa sessione non conta per «${p}».`);
+  }
+
+  /** La prima volta chiede il permesso per le notifiche: servono se lavori in un'altra finestra. */
+  async function askCheckinPermission() {
+    if (!S().checkins || state.checkinAsked || !('Notification' in window) || Notification.permission !== 'default') return;
+    state.checkinAsked = true;
+    F.store.save(state);
+    try { await Notification.requestPermission(); } catch (_) { /* ignorato */ }
+  }
+
+  /** Il prossimo controllo cade in un momento a caso intorno alla media scelta. */
+  function planCheckin(fromElapsed) {
+    if (!state.current) return;
+    const every = Math.max(5, S().checkinEvery || 15) * 60000;
+    state.current.checkAt = Math.round(Math.max(CHECK_FIRST_MS, fromElapsed + every * (0.5 + Math.random())));
+  }
+
+  function maybeCheckin() {
+    const cur = state.current;
+    if (!S().checkins || mode !== 'focus' || !timer.running || !cur || checkin) return;
+    if (typeof cur.checkAt !== 'number') { planCheckin(timer.elapsed); F.store.save(state); return; }
+    if (timer.elapsed < cur.checkAt) return;
+    if (timer.remaining < CHECK_TAIL_MS) { cur.checkAt = CHECK_NEVER; F.store.save(state); return; }
+    showCheckin();
+  }
+
+  function checkinSubject() {
+    const task = el.task.value.trim();
+    const p = project();
+    if (task && p && taskKey(task) !== taskKey(p) && onProject() === true) return `«${task}» (${p})`;
+    return task || p ? `«${task || p}»` : '';
+  }
+
+  function showCheckin() {
+    const what = checkinSubject();
+    const text = what ? `Stai lavorando a ${what}?` : 'Stai lavorando a quello che avevi deciso?';
+    $('#checkinText').textContent = text;
+    el.checkin.returnValue = '';
+    checkin = { at: Date.now(), tick: null, note: null };
+    F.sound.play('start', S());
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification('Sei ancora sul pezzo?', {
+          body: `${text} Torna su Fokus per rispondere.`, icon: 'assets/icon.svg', tag: 'fokus-checkin', requireInteraction: true,
+        });
+        n.onclick = () => { window.focus(); n.close(); };
+        checkin.note = n;
+      } catch (_) { /* es. mobile: resta il dialog */ }
+    }
+    if (!el.checkin.open) el.checkin.showModal();
+    lastSecond = -1;
+    countCheckin();
+    checkin.tick = setInterval(countCheckin, 1000);
+  }
+
+  function countCheckin() {
+    if (!checkin) return;
+    const left = Math.ceil((checkin.at + CHECK_ANSWER_MS - Date.now()) / 1000);
+    if (left <= 0) { el.checkin.close('missed'); return; }
+    $('#checkinLeft').textContent = `Senza risposta si chiude da solo tra ${left} s.`;
+  }
+
+  /** Chiude il controllo senza contarlo (es. la fase è finita). */
+  function dropCheckin() {
+    if (checkin && el.checkin.open) el.checkin.close('drop');
+    clearCheckin();
+  }
+
+  function clearCheckin() {
+    if (!checkin) return;
+    clearInterval(checkin.tick);
+    if (checkin.note) checkin.note.close();
+    checkin = null;
+    lastSecond = -1;
+  }
+
+  function answerCheckin() {
+    const v = el.checkin.returnValue;
+    if (!checkin || v === 'drop') { clearCheckin(); return; }
+    clearCheckin();
+    const cur = state.current;
+    if (cur) {
+      const c = cur.checks || (cur.checks = { ok: 0, off: 0, missed: 0 });
+      if (v === 'ok') c.ok += 1;
+      else if (v === 'off') c.off += 1;
+      else c.missed += 1;
+      planCheckin(timer.elapsed);
+      F.store.save(state);
+    }
+    if (v === 'ok') toast('Bene così: avanti!');
+    else if (v === 'off') {
+      const what = checkinSubject();
+      toast(`Succede. Chiudi quello che ti ha distratto e torna${what ? ` a ${what}` : ' al compito'}. Se è importante, premi D e annotalo.`);
+    }
   }
 
   /* =====================================================================
@@ -903,6 +1096,7 @@
   function restore() {
     el.task.value = state.task || '';
     el.intent.value = state.intention || '';
+    renderProject();
     renderResume();
     renderGoal();
     renderTogether();
@@ -966,6 +1160,8 @@
       : adaptiveFocus
         ? `Adesso: ${adaptiveFocus} min di focus e ${Math.max(3, Math.round(adaptiveFocus / 5))} di pausa, calcolati sulle tue sessioni.`
         : 'Attivo. Servono almeno 4 sessioni in questa fascia oraria: intanto valgono le durate qui sopra.';
+    $('#setProject').value = s.mainProject || '';
+    $('#setCheckinEvery').closest('.fields').classList.toggle('off', !s.checkins);
     paintDialStyles();
     paintThemes();
     fillGitHub();
@@ -1142,7 +1338,13 @@
             const ok = await askNotificationPermission();
             if (!ok) { S().notify = false; input.checked = false; toast('Le notifiche sono bloccate dal browser.'); }
           }
+          if (key === 'checkins' && input.checked && 'Notification' in window && Notification.permission === 'default') {
+            state.checkinAsked = true;
+            try { await Notification.requestPermission(); } catch (_) { /* ignorato */ }
+          }
+          if (key === 'checkins' && !input.checked) dropCheckin();
           F.store.save(state);
+          if (key === 'checkins') fillSettings();
           if (key === 'adaptive') { fillSettings(); applySettings(); }
           if (key === 'ambientAlways') updateAmbient();
           return;
@@ -1161,6 +1363,7 @@
         input.value = v;
         S()[key] = v;
         if (key === 'dailyGoal') { F.store.save(state); renderGoal(); return; }
+        if (key === 'checkinEvery') { F.store.save(state); return; }
         S().preset = matchPreset(S());
         fillSettings();
         applySettings();
@@ -1170,6 +1373,13 @@
     $('#dialStyles').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-dial]');
       if (btn) applyDialStyle(btn.dataset.dial);
+    });
+
+    $('#setProject').addEventListener('change', (e) => {
+      S().mainProject = e.target.value.trim().slice(0, 60);
+      e.target.value = S().mainProject;
+      F.store.save(state);
+      renderProject();
     });
 
     $('#testSound').addEventListener('click', () => {
@@ -1423,7 +1633,9 @@
       setMode(target);
     }));
 
-    el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); });
+    el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); renderProject(); });
+    el.project.addEventListener('click', toggleOnProject);
+    el.checkin.addEventListener('close', answerCheckin);
     el.intent.addEventListener('input', () => { state.intention = el.intent.value; F.store.save(state); });
     $('#resumeClear').addEventListener('click', () => { state.resume = null; F.store.save(state); renderResume(); });
 
@@ -1537,6 +1749,7 @@
       renderGoal();
       renderInbox();
       renderResume();
+      renderProject();
       paintAmbients();
     });
   }

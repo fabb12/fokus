@@ -100,6 +100,10 @@
       distractions,
       perSession: recent.length ? distractions / recent.length : 0,
       clean: recent.length ? recent.filter((e) => !e.distractions).length / recent.length : 0,
+      checks: recent.reduce((c, e) => {
+        if (e.checks) { c.ok += e.checks.ok || 0; c.off += e.checks.off || 0; c.missed += e.checks.missed || 0; }
+        return c;
+      }, { ok: 0, off: 0, missed: 0 }),
     };
   }
 
