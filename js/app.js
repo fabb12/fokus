@@ -433,6 +433,52 @@
     svg.addEventListener('pointerleave', () => { if (!drag) svg.classList.remove('grab'); });
   }
 
+  /* ---------- Tutto in una schermata ----------
+   * Al 100% di zoom la pagina deve stare nella finestra senza barra di scorrimento:
+   * il quadrante si adatta all'altezza libera e, solo se non basta, si nascondono
+   * per gradi gli elementi accessori (scorciatoie, consiglio, etichette).
+   * Se si ingrandisce molto (zoom) e non c'è più spazio, torna lo scorrimento.
+   */
+  const FIT_LEVELS = 4;      // 0 = tutto visibile … 3 = più compatto
+  const DIAL_COMFORT = 360;  // sotto questa misura conviene togliere gli accessori
+  const DIAL_MIN = 160;
+  let fitQueued = false;
+
+  function fitLayout() {
+    fitQueued = false;
+    const dial = $('.dial');
+    const root = document.documentElement;
+    dial.style.transition = 'none';
+    let width = 0;
+    for (let level = 0; level < FIT_LEVELS; level++) {
+      el.body.dataset.fit = String(level);
+      dial.style.width = '';
+      const natural = dial.getBoundingClientRect().width;
+      const over = root.scrollHeight - window.innerHeight;
+      width = over > 0 ? natural - over - 2 : natural;
+      if (width >= Math.min(DIAL_COMFORT, natural)) break;
+    }
+    dial.style.width = `${Math.max(DIAL_MIN, Math.floor(width))}px`;
+    requestAnimationFrame(() => { dial.style.transition = ''; });
+  }
+
+  function queueFit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(fitLayout);
+  }
+
+  function bindFit() {
+    window.addEventListener('resize', queueFit);
+    // Pannelli che compaiono o spariscono (pausa attiva, taccuino, nota, obiettivo…)
+    new MutationObserver(queueFit).observe($('main'), {
+      subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true,
+    });
+    new MutationObserver(queueFit).observe(el.body, { attributes: true, attributeFilter: ['class', 'data-mode'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
+    fitLayout();
+  }
+
   function reset() {
     if (lockedTogether()) return;
     abandonFocus();
@@ -1363,6 +1409,7 @@
   bindData();
   bindStats();
   restore();
+  bindFit();
   askJoin(F.together.parse(location.hash));
   scheduleSync(1500);
 
