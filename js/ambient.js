@@ -15,6 +15,8 @@
     brown: 0.9, pink: 0.67, white: 0.45, rain: 0.8, water: 0.75, underwater: 0.48, fire: 0.72,
     fan: 0.79, ac: 0.79, server: 0.62, generator: 0.92, dryer: 0.56,
     plane: 0.8, train: 0.8, carrain: 0.79, drone: 0.41,
+    whales: 0.65, library: 1.2, cafe: 1.1, laundry: 0.92, aquarium: 1.0,
+    highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73,
   };
   const rand = Math.random;
   const cache = new Map(); // buffer già generati, per tipo
@@ -149,6 +151,37 @@
     }
   }
 
+  // Bollicine fitte e minute, come l'areatore di un acquario.
+  function fizz(a, sr) {
+    const count = Math.floor((a.length / sr) * 45);
+    for (let d = 0; d < count; d++) {
+      const pos = Math.floor(rand() * a.length);
+      const len = Math.floor(sr * (0.006 + rand() * 0.012));
+      const f0 = 900 + rand() * 1800;
+      const amp = 0.03 + rand() * 0.1;
+      let phase = 0;
+      for (let j = 0; j < len && pos + j < a.length; j++) {
+        const k = j / len;
+        phase += (2 * Math.PI * f0 * (1 + k * 0.6)) / sr;
+        a[pos + j] += Math.sin(phase) * amp * Math.sin(Math.PI * k) ** 2;
+      }
+    }
+  }
+
+  // Inviluppo di "sillabe" (0…1): modula il rumore filtrato e diventa un brusio di voci.
+  function syllables(a, sr) {
+    let t = 0;
+    while (t < a.length) {
+      const talk = rand() < 0.72;
+      const len = Math.floor(sr * (talk ? 0.1 + rand() * 0.22 : 0.15 + rand() * 0.7));
+      if (talk) {
+        const amp = 0.35 + rand() * 0.65;
+        for (let j = 0; j < len && t + j < a.length; j++) a[t + j] = amp * Math.sin((Math.PI * j) / len) ** 2;
+      }
+      t += len;
+    }
+  }
+
   /** Crea un buffer stereo che si ripete senza stacchi (dissolvenza coda → inizio). */
   function loopBuffer(c, fill) {
     const sr = c.sampleRate;
@@ -168,7 +201,7 @@
     return buf;
   }
 
-  const FILLS = { white, brown, pink, drops, patter, bubbles, crackle, clacks };
+  const FILLS = { white, brown, pink, drops, patter, bubbles, crackle, clacks, fizz, syllables };
 
   function buffer(c, kind) {
     const key = `${kind}@${c.sampleRate}`;
@@ -206,6 +239,79 @@
     };
     const lfo = (rate, depth, param) => {
       osc('sine', rate).connect(gain(depth)).connect(param);
+    };
+
+    // Eventi sparsi (tintinnii, auto che passano, richiami delle balene…):
+    // programmati poco in anticipo sull'orologio audio, finché il suono è attivo.
+    const timers = [];
+    const offline = typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext;
+    const every = (minS, maxS, fn) => {
+      let next = c.currentTime + 0.4 + rand() * minS;
+      const pump = () => {
+        const horizon = c.currentTime + (offline ? 12 : 2);
+        while (next < horizon) { fn(next); next += minS + rand() * (maxS - minS); }
+      };
+      pump();
+      if (!offline) timers.push(setInterval(pump, 500));
+    };
+    // Colpo di rumore filtrato con attacco e rilascio.
+    const burst = (t, kind, dur, type, freq, peak, dest = out, attack = 0.01) => {
+      const s = c.createBufferSource();
+      s.buffer = buffer(c, kind);
+      const f = filter(type, freq, 0.9);
+      const g = gain(0);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      chain(s, f, g, dest);
+      s.start(t, rand() * (SECONDS - dur - 0.1));
+      s.stop(t + dur + 0.05);
+      return f;
+    };
+    // Tono breve: freqs = [[secondi, Hz], …] percorsi in glissando.
+    const tone = (t, type, freqs, dur, peak, dest = out, attack = 0.005) => {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freqs[0][1], t);
+      freqs.slice(1).forEach(([dt, f]) => o.frequency.exponentialRampToValueAtTime(f, t + dt));
+      const g = gain(0);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      chain(o, g, dest);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+      return o;
+    };
+    // Riverbero sintetico (risposta all'impulso generata al volo).
+    const reverb = (secs, wet) => {
+      const len = Math.floor(c.sampleRate * secs);
+      const ir = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (rand() * 2 - 1) * (1 - i / len) ** 2.5;
+      }
+      const conv = c.createConvolver();
+      conv.buffer = ir;
+      const g = gain(wet);
+      chain(conv, g, out);
+      return conv;
+    };
+    // Brusio di voci lontane: rumore sulle formanti della voce, modulato a sillabe.
+    const murmur = (voices, cutoff, level) => {
+      const lp = filter('lowpass', cutoff);
+      const bus = gain(level);
+      chain(lp, bus, out);
+      for (let v = 0; v < voices; v++) {
+        const g = gain(0);
+        const env = source('syllables');
+        env.playbackRate.value = 0.85 + rand() * 0.3;
+        env.connect(g.gain);
+        const base = 380 + rand() * 520;
+        const noise = source('pink');
+        [[base, 4], [base * 2.6, 5]].forEach(([f, q]) => noise.connect(filter('bandpass', f, q)).connect(g));
+        g.connect(lp);
+      }
     };
 
     switch (id) {
@@ -275,8 +381,9 @@
         break;
       }
 
-      case 'ac':
+      case 'ac': // Condizionatore di una camera d'albergo
         chain(source('pink'), filter('highpass', 120), filter('lowpass', 2200), gain(0.75), out);
+        chain(source('white'), filter('bandpass', 3500, 0.8), gain(0.03), out); // soffio dalla bocchetta
         chain(source('brown'), filter('lowpass', 300), gain(0.5), out);
         chain(osc('triangle', 50), gain(0.03), out);
         chain(osc('sine', 100), gain(0.015), out);
@@ -359,11 +466,155 @@
         break;
       }
 
+      /* --- Natura (altri) --- */
+      case 'whales': {
+        const lp = filter('lowpass', 260, 3);
+        chain(source('brown'), lp, gain(1.1), out);
+        lfo(0.06, 110, lp.frequency);
+        chain(source('pink'), filter('lowpass', 450), gain(0.35), out);
+        const wet = reverb(4.5, 0.9);
+        const dry = gain(0.35);
+        const song = filter('lowpass', 1400);
+        chain(song, dry, out);
+        song.connect(wet);
+        every(5, 12, (t) => {
+          const r = rand();
+          const f = 120 + rand() * 160;
+          const dur = 2.5 + rand() * 3;
+          const path = r < 0.45
+            ? [[0, f], [dur * 0.4, f * 1.9], [dur, f * 1.2]]           // lamento che sale e scende
+            : r < 0.75 ? [[0, f * 2.2], [dur * 0.7, f * 3.6]]            // richiamo verso l'alto
+              : [[0, f * 1.6], [dur * 0.5, f * 0.8], [dur, f * 0.6]];    // canto grave
+          tone(t, 'sine', path, dur, 0.18, song, dur * 0.3);
+          tone(t, 'triangle', path.map(([dt, x]) => [dt, x * 2.01]), dur, 0.03, song, dur * 0.3);
+        });
+        chain(source('bubbles'), filter('lowpass', 900), gain(0.25), out);
+        break;
+      }
+
+      /* --- Luoghi --- */
+      case 'library': {
+        chain(source('brown'), filter('lowpass', 220), gain(0.35), out);      // tono della stanza
+        chain(source('pink'), filter('bandpass', 900, 0.5), gain(0.04), out); // aerazione
+        murmur(5, 900, 0.5);
+        every(5, 14, (t) => burst(t, 'pink', 0.35 + rand() * 0.2, 'highpass', 1800, 0.05)); // pagine
+        every(9, 22, (t) => tone(t, 'sine', [[0, 180 + rand() * 60]], 0.12, 0.02));       // sedia, passi
+        break;
+      }
+
+      case 'cafe': {
+        chain(source('brown'), filter('lowpass', 260), gain(0.45), out);
+        murmur(10, 1700, 0.75);
+        const clinkBus = reverb(1.2, 0.35);
+        every(1.5, 5, (t) => {
+          const f = 2400 + rand() * 1800;
+          const peak = 0.015 + rand() * 0.025;
+          tone(t, 'sine', [[0, f]], 0.35, peak, clinkBus);
+          tone(t, 'sine', [[0, f * 2.71]], 0.2, peak * 0.5, out);
+          if (rand() < 0.4) tone(t + 0.12, 'sine', [[0, f * 1.06]], 0.3, peak * 0.7, out);
+        });
+        every(25, 50, (t) => burst(t, 'white', 2.5, 'highpass', 3000, 0.035, out, 0.3)); // macchina del caffè
+        break;
+      }
+
+      case 'laundry': {
+        const drum = gain(0.7);
+        chain(source('brown'), filter('lowpass', 160), drum, out);
+        lfo(0.8, 0.3, drum.gain);                                            // il cestello gira
+        const slosh = filter('bandpass', 600, 1.2);
+        chain(source('pink'), slosh, gain(0.35), out);
+        lfo(0.5, 250, slosh.frequency);                                      // acqua che sciaborda
+        chain(osc('sawtooth', 100), filter('lowpass', 220), gain(0.025), out);
+        every(0.7, 1.2, (t) => burst(t, 'brown', 0.18, 'lowpass', 220, 0.35)); // panni che ricadono
+        every(1.2, 3.5, (t) => tone(t, 'sine', [[0, 2600 + rand() * 1200]], 0.08, 0.012)); // bottoni
+        break;
+      }
+
+      case 'aquarium': {
+        chain(osc('sine', 100), gain(0.025), out);                          // pompa
+        chain(osc('sine', 50), gain(0.03), out);
+        chain(source('brown'), filter('lowpass', 180), gain(0.4), out);
+        const trickle = filter('bandpass', 1100, 1.5);
+        chain(source('brown'), trickle, gain(0.8), out);
+        lfo(0.4, 300, trickle.frequency);                                    // il filtro che riversa
+        chain(source('fizz'), filter('highpass', 600), gain(0.9), out);      // areatore
+        chain(source('bubbles'), filter('highpass', 300), gain(0.35), out);
+        every(3, 9, (t) => tone(t, 'sine', [[0, 350 + rand() * 200], [0.07, 900]], 0.09, 0.05)); // "blop"
+        break;
+      }
+
+      /* --- In viaggio (altri) --- */
+      case 'cruise': {
+        const hull = filter('lowpass', 140);
+        chain(source('brown'), hull, gain(1), out);
+        lfo(0.08, 40, hull.frequency);                                       // il mare che culla
+        chain(osc('sine', 38), gain(0.05), out);                             // motori lontani
+        chain(osc('sine', 76.3), gain(0.02), out);
+        chain(source('pink'), filter('lowpass', 1500), gain(0.07), out);     // aerazione
+        murmur(4, 700, 0.25);
+        const creak = filter('bandpass', 600, 6);
+        chain(creak, out);
+        every(7, 18, (t) => tone(t, 'sawtooth', [[0, 140], [1.2, 105]], 1.3, 0.05, creak, 0.4)); // scricchiolii
+        break;
+      }
+
+      case 'engineroom': {
+        const diesel = gain(0.16);
+        const lp = filter('lowpass', 420, 1.5);
+        osc('sawtooth', 31).connect(lp);
+        osc('sawtooth', 62.2).connect(lp);
+        osc('square', 93).connect(gain(0.3)).connect(lp);
+        chain(lp, diesel, out);
+        lfo(7.75, 0.05, diesel.gain);                                       // battito dei cilindri
+        chain(source('brown'), filter('lowpass', 400), gain(0.9), out);
+        chain(source('pink'), filter('bandpass', 2200, 0.8), gain(0.12), out); // sibilo metallico
+        chain(source('crackle'), filter('highpass', 3000), gain(0.12), out);
+        every(3, 8, (t) => {
+          const f = 700 + rand() * 600;
+          tone(t, 'triangle', [[0, f]], 0.5, 0.03);
+          tone(t, 'sine', [[0, f * 1.73]], 0.35, 0.015);
+        });
+        break;
+      }
+
+      case 'highway': {
+        chain(source('brown'), filter('lowpass', 220), gain(1), out);        // rotolamento
+        chain(source('pink'), filter('bandpass', 420, 0.9), gain(0.45), out); // pneumatici
+        const wind = gain(0.12);
+        chain(source('pink'), filter('highpass', 1500), filter('lowpass', 5000), wind, out);
+        lfo(0.11, 0.05, wind.gain);
+        chain(osc('sawtooth', 88), filter('lowpass', 200), gain(0.025), out);
+        every(6, 16, (t) => {                                                // un'auto che sorpassa
+          const f = burst(t, 'pink', 4, 'bandpass', 900, 0.3, out, 1.8);
+          f.frequency.setValueAtTime(1100, t);
+          f.frequency.exponentialRampToValueAtTime(380, t + 4);
+        });
+        every(4, 9, (t) => {                                                 // giunti dell'asfalto
+          burst(t, 'brown', 0.12, 'lowpass', 150, 0.3);
+          burst(t + 0.09, 'brown', 0.12, 'lowpass', 150, 0.22);
+        });
+        break;
+      }
+
+      case 'bus': {
+        const lp = filter('lowpass', 260, 1.4);
+        const eng = osc('sawtooth', 46);
+        eng.connect(lp);
+        lfo(0.05, 6, eng.frequency);                                         // cambi di marcia lenti
+        chain(lp, gain(0.12), out);
+        chain(source('brown'), filter('lowpass', 250), gain(0.9), out);
+        chain(source('pink'), filter('bandpass', 500, 0.8), gain(0.3), out);
+        chain(source('crackle'), filter('highpass', 2500), gain(0.18), out); // vibrazioni e sedili
+        murmur(3, 900, 0.18);
+        every(18, 40, (t) => burst(t, 'white', 1.2, 'highpass', 3200, 0.05, out, 0.05)); // freni ad aria
+        break;
+      }
+
       default:
         return null;
     }
 
-    return { out, nodes };
+    return { out, nodes, timers };
   }
 
   /* ---------- API ---------- */
@@ -395,6 +646,7 @@
     a.out.gain.setTargetAtTime(0, c.currentTime, 0.25);
     setTimeout(() => {
       a.nodes.forEach((n) => { try { n.stop(); } catch (_) { /* già fermo */ } });
+      (a.timers || []).forEach(clearInterval);
       a.out.disconnect();
     }, 1500);
   }
