@@ -1213,10 +1213,6 @@
     el.start.addEventListener('click', toggle);
     $('#resetBtn').addEventListener('click', reset);
     $('#skipBtn').addEventListener('click', skip);
-    $('#adjust').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-adjust]');
-      if (b) adjustTime(Number(b.dataset.adjust));
-    });
     bindDialDrag();
     $('#zenBtn').addEventListener('click', () => setZen(!el.body.classList.contains('zen')));
 
