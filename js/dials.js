@@ -43,6 +43,7 @@
       const [x2, y2] = pt(i % 5 === 0 ? 154 : 148, deg);
       const l = make('line', { x1, y1, x2, y2, class: 'seg' }, g);
       l.style.setProperty('--k', `${Math.round((i / (SEG - 1)) * 100)}%`);
+      l.style.setProperty('--i', i);
       segEls.push(l);
     }
   }
@@ -52,7 +53,11 @@
   const ORBIT_CIRC = 2 * Math.PI * ORBIT_R;
   let orbitArc, orbitComet, planet, moon;
 
-  function buildOrbit(g) {
+  function buildOrbit(g, defs) {
+    const pg = make('radialGradient', { id: 'planetGrad', cx: '35%', cy: '30%', r: '75%' }, defs);
+    make('stop', { offset: 0, class: 'pl-hi' }, pg);
+    make('stop', { offset: 0.45, class: 'pl-mid' }, pg);
+    make('stop', { offset: 1, class: 'pl-dark' }, pg);
     // Stelle di sfondo, disposte in modo deterministico.
     let seed = 7;
     const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
@@ -72,6 +77,7 @@
     planet = make('g', { class: 'orb' }, g);
     const [tx, ty] = pt(122, -50);
     make('path', { d: `M${tx} ${ty} A122 122 0 0 1 ${C} ${C - 122}`, class: 'orb-trail' }, planet);
+    make('circle', { cx: C, cy: C - 122, r: 16, class: 'planet-glow' }, planet);
     make('circle', { cx: C, cy: C - 122, r: 8, class: 'planet' }, planet);
     make('circle', { cx: C, cy: C - 122, r: 14, class: 'planet-ring' }, planet);
 
@@ -82,7 +88,7 @@
 
   /* ---------------- Liquido ---------------- */
   const LIQ_R = 146;
-  let liqLevel;
+  let liqLevel, liqFace, lastTop = null, sloshTimer = null;
 
   function wavePath(amp) {
     let d = `M0 0 Q42.5 ${-amp} 85 0`;
@@ -97,17 +103,27 @@
     make('stop', { offset: 0, class: 'stop-b' }, grad);
     make('stop', { offset: 1, class: 'stop-a' }, grad);
 
+    const shade = make('radialGradient', { id: 'liqShade', cx: '50%', cy: '45%', r: '55%' }, defs);
+    make('stop', { offset: 0.6, 'stop-color': '#000', 'stop-opacity': 0 }, shade);
+    make('stop', { offset: 1, 'stop-color': '#000', 'stop-opacity': 0.45 }, shade);
+    const caustic = make('radialGradient', { id: 'liqCaustic' }, defs);
+    make('stop', { offset: 0, 'stop-color': '#fff', 'stop-opacity': 0.22 }, caustic);
+    make('stop', { offset: 1, 'stop-color': '#fff', 'stop-opacity': 0 }, caustic);
+
+    liqFace = g;
     make('circle', { cx: C, cy: C, r: LIQ_R, class: 'liq-glass' }, g);
     const inner = make('g', { 'clip-path': 'url(#liqClip)' }, g);
     liqLevel = make('g', { class: 'liq-level' }, inner);
+    make('path', { d: wavePath(10), class: 'wave w3' }, liqLevel);
     make('path', { d: wavePath(9), class: 'wave w2' }, liqLevel);
     make('path', { d: wavePath(7), class: 'wave w1' }, liqLevel);
-    const bubbles = make('g', { class: 'bubbles' }, inner);
-    [[110, 3, 0], [150, 2, -1.6], [196, 4, -3.1], [228, 2.5, -0.8], [176, 2, -4.4], [132, 3.5, -2.6]]
-      .forEach(([x, r, delay]) => {
-        const b = make('circle', { cx: x, cy: 330, r, class: 'bubble' }, bubbles);
-        b.style.animationDelay = `${delay}s`;
-      });
+    // Riflessi di luce che danzano nel liquido (caustiche).
+    const caustics = make('g', { class: 'caustics' }, liqLevel);
+    [[60, 40, 70, 22, 0], [190, 70, 90, 26, -3], [120, 120, 60, 18, -6], [250, 30, 55, 16, -2]].forEach(([x, y, rx, ry, d]) => {
+      const e = make('ellipse', { cx: x, cy: y, rx, ry, fill: 'url(#liqCaustic)', class: 'caustic' }, caustics);
+      e.style.animationDelay = `${d}s`;
+    });
+    make('circle', { cx: C, cy: C, r: LIQ_R, fill: 'url(#liqShade)', class: 'liq-depth' }, inner);
     make('circle', { cx: C, cy: C, r: LIQ_R + 6, class: 'liq-rim' }, g);
     make('path', { d: 'M78 104 A110 110 0 0 1 130 58', class: 'liq-shine' }, g);
   }
@@ -121,7 +137,10 @@
     const flower = make('g', { class: 'flower' }, g);
     const d = 'M170 74 C144 60 144 32 170 18 C196 32 196 60 170 74 Z';
     for (let i = 0; i < PETALS; i++) {
-      const pg = make('g', { transform: `rotate(${i * (360 / PETALS)} ${C} ${C})` }, flower);
+      const rot = make('g', { transform: `rotate(${i * (360 / PETALS)} ${C} ${C})` }, flower);
+      const pg = make('g', { class: 'sway' }, rot);           // ogni petalo ondeggia per conto suo
+      pg.style.animationDelay = `${(-i * 0.73) % 5}s`;
+      pg.style.animationDuration = `${4 + (i % 4) * 0.7}s`;
       make('path', { d, class: 'petal-ghost' }, pg);
       make('path', { d, class: 'petal' }, pg);
       make('path', { d: 'M170 72 L170 30', class: 'petal-vein' }, pg);
@@ -141,7 +160,7 @@
     const before = svg.querySelector('.ring-track');
     const faces = {
       segments: buildSegments,
-      orbit: buildOrbit,
+      orbit: (g) => buildOrbit(g, defs),
       liquid: (g) => buildLiquid(g, defs),
       bloom: buildBloom,
     };
@@ -150,6 +169,12 @@
       svg.insertBefore(g, before);
       faces[id](g);
     }
+    // Alone luminoso che pulsa attorno al punto dell'anello classico.
+    const hg = make('radialGradient', { id: 'haloGrad' }, defs);
+    make('stop', { offset: 0, class: 'halo-in' }, hg);
+    make('stop', { offset: 1, class: 'halo-out' }, hg);
+    halo = make('circle', { cx: C, cy: 30, r: 22, fill: 'url(#haloGrad)', class: 'ring-halo' });
+    svg.insertBefore(halo, svg.querySelector('.ring-knob'));
   }
 
   /**
@@ -157,7 +182,15 @@
    * @param {number} frac   frazione di tempo che resta (1 → 0)
    * @param {number} elapsed secondi trascorsi nella fase
    */
+  let halo = null;
+
   function render(style, frac, elapsed) {
+    if (style === 'classic' && halo) {
+      const [x, y] = pt(140, frac * 360);
+      halo.setAttribute('cx', x);
+      halo.setAttribute('cy', y);
+      halo.style.opacity = frac > 0.003 ? '' : 0;
+    }
     if (style === 'segments') {
       const lit = Math.ceil(frac * SEG);
       if (lit !== segLit) {
@@ -178,6 +211,15 @@
     } else if (style === 'liquid') {
       const top = C + LIQ_R - frac * LIQ_R * 2;
       liqLevel.style.transform = `translateY(${top.toFixed(2)}px)`;
+      // Un salto di livello (tempo spostato a mano) fa ondeggiare il liquido.
+      if (lastTop !== null && Math.abs(top - lastTop) > 6) {
+        liqFace.classList.remove('slosh');
+        void liqFace.getBoundingClientRect();
+        liqFace.classList.add('slosh');
+        clearTimeout(sloshTimer);
+        sloshTimer = setTimeout(() => liqFace.classList.remove('slosh'), 1800);
+      }
+      lastTop = top;
     } else if (style === 'bloom') {
       const key = (frac * PETALS).toFixed(2);
       if (key !== lastPetals) {

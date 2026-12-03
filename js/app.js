@@ -141,7 +141,9 @@
       litTicks = lit;
     }
 
-    F.dials.render(dialStyle(), frac, Math.max(0, (duration - remaining) / 1000));
+    const elapsedS = Math.max(0, (duration - remaining) / 1000);
+    F.dials.render(dialStyle(), frac, elapsedS);
+    F.fx.update(dialStyle(), frac, elapsedS);
 
     el.top.style.width = `${(1 - frac) * 100}%`;
     el.body.classList.toggle('final-minute', timer.running && remaining > 0 && remaining < 60000);
@@ -431,6 +433,96 @@
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
     svg.addEventListener('pointerleave', () => { if (!drag) svg.classList.remove('grab'); });
+  }
+
+  /* ---------- Installazione come app (PWA) ----------
+   * Il pulsante compare solo quando il browser offre l'installazione
+   * (beforeinstallprompt) o su iPhone/iPad in Safari, e mai se Fokus
+   * è già aperta come app installata.
+   */
+  function bindInstall() {
+    const btn = $('#installBtn');
+    let deferred = null;
+    const standalone = () => ['standalone', 'window-controls-overlay', 'fullscreen', 'minimal-ui']
+      .some((m) => window.matchMedia && matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const show = (on) => { btn.hidden = !on || standalone(); };
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();          // niente banner automatico: decide l'utente
+      deferred = e;
+      show(true);
+    });
+    window.addEventListener('appinstalled', () => {
+      deferred = null;
+      show(false);
+      toast('Fokus è installata: la trovi tra le tue app.');
+    });
+    btn.addEventListener('click', async () => {
+      if (deferred) {
+        const e = deferred;
+        deferred = null;
+        show(false);
+        e.prompt();
+        try {
+          const { outcome } = await e.userChoice;
+          if (outcome !== 'accepted') toast('Puoi installarla quando vuoi dal menu del browser.');
+        } catch (_) { /* ignorato */ }
+      } else if (ios) {
+        toast('In Safari tocca Condividi, poi «Aggiungi alla schermata Home».');
+      }
+    });
+    // Safari su iOS non ha beforeinstallprompt: lì mostriamo le istruzioni.
+    if (ios && !standalone()) show(true);
+    // Se l'app viene aperta come finestra installata, il pulsante sparisce.
+    if (window.matchMedia) matchMedia('(display-mode: standalone)').addEventListener?.('change', () => show(!!deferred || ios));
+  }
+
+  /* ---------- Tutto in una schermata ----------
+   * Al 100% di zoom la pagina deve stare nella finestra senza barra di scorrimento:
+   * il quadrante si adatta all'altezza libera e, solo se non basta, si nascondono
+   * per gradi gli elementi accessori (scorciatoie, consiglio, etichette).
+   * Se si ingrandisce molto (zoom) e non c'è più spazio, torna lo scorrimento.
+   */
+  const FIT_LEVELS = 4;      // 0 = tutto visibile … 3 = più compatto
+  const DIAL_COMFORT = 360;  // sotto questa misura conviene togliere gli accessori
+  const DIAL_MIN = 160;
+  let fitQueued = false;
+
+  function fitLayout() {
+    fitQueued = false;
+    const dial = $('.dial');
+    const root = document.documentElement;
+    dial.style.transition = 'none';
+    let width = 0;
+    for (let level = 0; level < FIT_LEVELS; level++) {
+      el.body.dataset.fit = String(level);
+      dial.style.width = '';
+      const natural = dial.getBoundingClientRect().width;
+      const over = root.scrollHeight - window.innerHeight;
+      width = over > 0 ? natural - over - 2 : natural;
+      if (width >= Math.min(DIAL_COMFORT, natural)) break;
+    }
+    dial.style.width = `${Math.max(DIAL_MIN, Math.floor(width))}px`;
+    requestAnimationFrame(() => { dial.style.transition = ''; });
+  }
+
+  function queueFit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(fitLayout);
+  }
+
+  function bindFit() {
+    window.addEventListener('resize', queueFit);
+    // Pannelli che compaiono o spariscono (pausa attiva, taccuino, nota, obiettivo…)
+    new MutationObserver(queueFit).observe($('main'), {
+      subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true,
+    });
+    new MutationObserver(queueFit).observe(el.body, { attributes: true, attributeFilter: ['class', 'data-mode'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
+    fitLayout();
   }
 
   function reset() {
@@ -874,6 +966,7 @@
         ? `Adesso: ${adaptiveFocus} min di focus e ${Math.max(3, Math.round(adaptiveFocus / 5))} di pausa, calcolati sulle tue sessioni.`
         : 'Attivo. Servono almeno 4 sessioni in questa fascia oraria: intanto valgono le durate qui sopra.';
     paintDialStyles();
+    paintThemes();
     fillGitHub();
   }
 
@@ -911,6 +1004,104 @@
   function cycleDialStyle() {
     const i = F.DIAL_STYLES.findIndex((d) => d.id === dialStyle());
     applyDialStyle(F.DIAL_STYLES[(i + 1) % F.DIAL_STYLES.length].id, true);
+  }
+
+  /* ---------- Tema colori ---------- */
+
+  const MODE_KEYS = [['f', 'focus'], ['s', 'short'], ['l', 'long']];
+
+  function mixHex(a, b) {
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const x = rgb(a), y = rgb(b);
+    return `#${x.map((v, i) => Math.round((v + y[i]) / 2).toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  function customTheme() {
+    const base = F.THEMES[0];
+    const c = S().customTheme || {};
+    const t = { id: 'custom', name: 'Personalizzato', bg: c.bg || base.bg };
+    MODE_KEYS.forEach(([, k]) => {
+      const [a, b] = Array.isArray(c[k]) && c[k].length === 2 ? c[k] : base[k];
+      t[k] = [a, b, mixHex(a, b)];
+    });
+    return t;
+  }
+
+  function currentTheme() {
+    const id = S().theme;
+    if (id === 'custom') return customTheme();
+    return F.THEMES.find((t) => t.id === id) || F.THEMES[0];
+  }
+
+  function applyTheme() {
+    const t = currentTheme();
+    const root = document.documentElement.style;
+    MODE_KEYS.forEach(([p, k]) => ['a', 'b', 'c'].forEach((x, i) => root.setProperty(`--${p}${x}`, t[k][i])));
+    root.setProperty('--bg', t.bg);
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t.bg);
+    lastSecond = -1;
+    setTimeout(() => { lastSecond = -1; render(timer.remaining, timer.duration); }, 1300); // favicon a transizione finita
+  }
+
+  function buildThemes() {
+    const swatch = (t) => `<span class="swatch" style="--s0:${t.bg};--s1:${t.focus[0]};--s2:${t.focus[1]};--s3:${t.short[0]};--s4:${t.long[0]}"><i></i><i></i></span>`;
+    $('#themes').innerHTML = F.THEMES.map((t) => `
+      <button type="button" class="theme" role="radio" data-theme-id="${t.id}">${swatch(t)}<span>${esc(t.name)}</span></button>`).join('')
+      + `<button type="button" class="theme" role="radio" data-theme-id="custom"><span class="swatch custom"><i></i><i></i></span><span>Personalizzato</span></button>`;
+  }
+
+  function paintThemes() {
+    const t = currentTheme();
+    $$('#themes [data-theme-id]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.themeId === t.id)));
+    const box = $('#customTheme');
+    box.hidden = t.id !== 'custom';
+    if (t.id !== 'custom') return;
+    $$('[data-color]', box).forEach((input) => {
+      const [k, i] = input.dataset.color.split('.');
+      input.value = i === undefined ? t[k] : t[k][Number(i)];
+    });
+    $$('[data-grad]', box).forEach((g) => {
+      const k = g.dataset.grad;
+      g.style.background = `linear-gradient(90deg, ${t[k][0]}, ${t[k][1]})`;
+    });
+  }
+
+  function setTheme(id, announce) {
+    if (id === 'custom' && !S().customTheme) {
+      // Il tema personalizzato parte dai colori di quello in uso.
+      const from = currentTheme();
+      S().customTheme = { bg: from.bg, focus: from.focus.slice(0, 2), short: from.short.slice(0, 2), long: from.long.slice(0, 2) };
+    }
+    S().theme = id;
+    F.store.save(state);
+    applyTheme();
+    paintThemes();
+    if (announce) toast(`Tema: ${currentTheme().name}`);
+  }
+
+  function cycleTheme() {
+    const ids = F.THEMES.map((t) => t.id).concat('custom');
+    setTheme(ids[(ids.indexOf(currentTheme().id) + 1) % ids.length], true);
+  }
+
+  function bindThemes() {
+    $('#themes').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-theme-id]');
+      if (b) setTheme(b.dataset.themeId);
+    });
+    $$('#customTheme [data-color]').forEach((input) => {
+      input.addEventListener('input', () => {
+        const c = S().customTheme || customTheme();
+        const [k, i] = input.dataset.color.split('.');
+        if (i === undefined) c[k] = input.value;
+        else { c[k] = (c[k] || customTheme()[k]).slice(0, 2); c[k][Number(i)] = input.value; }
+        S().customTheme = c;
+        applyTheme();
+        paintThemes();
+      });
+      input.addEventListener('change', () => F.store.save(state));
+    });
   }
 
   function matchPreset(s) {
@@ -1315,6 +1506,7 @@
         case 'd': e.preventDefault(); openDistract(); break;
         case 'a': openAmbient(); break;
         case 'v': cycleDialStyle(); break;
+        case 't': cycleTheme(); break;
         case '+': case '=': adjustTime(1); break;
         case '-': case '_': adjustTime(-1); break;
         case 'escape': if (el.body.classList.contains('zen')) setZen(false); break;
@@ -1354,15 +1546,21 @@
 
   buildTicks();
   F.dials.build($('.ring'));
+  F.fx.init($('.dial'));
   el.body.dataset.dial = dialStyle();
   buildDialStyles();
+  buildThemes();
+  applyTheme();
   buildPresets();
   buildAmbients();
   bindEvents();
   bindSettings();
+  bindThemes();
   bindData();
   bindStats();
   restore();
+  bindFit();
+  bindInstall();
   askJoin(F.together.parse(location.hash));
   scheduleSync(1500);
 

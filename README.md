@@ -18,8 +18,10 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   | Flow 90 | 90 min | 20 min | 30 min | 2 sessioni |
   Oppure durate personalizzate.
 - **Respiro guidato** durante le pause (4 s inspira, 4 s espira) e suggerimenti per staccare davvero.
-- **6 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo).
+- **6 stili del timer**, scelti in *Impostazioni → Stile del timer* o con il tasto `V`: dal più minimale al più creativo — *Essenziale* (una linea sottile), *Anello* (l’originale con le tacche), *Segmenti* (60 barre che si spengono), *Orbite* (un pianeta segna i secondi, una luna gira veloce), *Liquido* (un’ampolla che si svuota, con le onde e le bollicine) e *Fioritura* (12 petali che si chiudono col passare del tempo). Ogni stile ha animazioni proprie: scintille che si staccano dal punto dell'anello, un'onda di luce lungo i segmenti, stelle cadenti e polvere di cometa, bolle, riflessi e onde nel liquido (che ondeggia se sposti il tempo), petali che ondeggiano e cadono quando si chiudono. Tutto segue i colori del tema e si ferma con l'impostazione di sistema “riduci movimento”.
 - **Sposta il tempo quando vuoi**: **trascina il punto bianco** (o l’anello, in qualunque stile) per impostare il tempo che resta, a scatti di un minuto, anche a sessione avviata. Da tastiera, `+` e `−` aggiungono o tolgono un minuto. Le statistiche contano solo il tempo davvero trascorso.
+- **Tutto in una schermata**: al 100% di zoom la pagina si adatta all’altezza della finestra senza barra di scorrimento. Il quadrante si ridimensiona e, solo sugli schermi più bassi, si nascondono gli accessori (scorciatoie, consiglio, etichette; in pausa resta visibile solo l’esercizio in corso). Lo scorrimento torna solo se ingrandisci molto.
+- **Temi colore** (*Impostazioni → Tema colori* o tasto `T`): Aurora, Tramonto, Oceano, Foresta, Neon, Brace, Pastello, Notte dorata, Monocromo, oppure **Personalizzato**, con la sfumatura di ogni fase e lo sfondo scelti con il selettore colore.
 - **Modalità zen** a schermo intero: restano solo il tempo e l’attività.
 - **Suoni morbidi** generati con la Web Audio API (nessun file audio) e **notifiche** del browser quando sei su un’altra scheda.
 - **Statistiche**: sessioni e minuti di oggi, giorni consecutivi, grafico degli ultimi 7 giorni, tempo per attività.
@@ -37,7 +39,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 - **Mappa dell’energia**: una griglia giorno × ora delle ultime 8 settimane mostra quando ti concentri meglio, con il consiglio della finestra di 2 ore più produttiva.
 - **Pausa attiva**: invece di un generico «fai una pausa», una mini‑routine (occhi, collo, spalle, alzarsi, bere, respirare…) scelta in base alla durata della pausa e a **quanto sei stato seduto**, che avanza da sola con il timer.
 - **Focus insieme**: crei un link e chi lo apre lavora con il tuo stesso ritmo, con focus e pause che iniziano insieme (*body doubling* a distanza). Non serve un server: il timer è calcolato dallo stesso orario di partenza contenuto nel link.
-- **25 suoni d’ambiente** generati in tempo reale (nessun file audio), divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone). I suoni dei luoghi hanno eventi casuali (pagine, tazzine, sorpassi, richiami delle balene) per non diventare un loop. Partono con il focus, volume regolabile, opzionali anche in pausa.
+- **25 suoni d’ambiente** generati in tempo reale (nessun file audio), divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone). Tutto è calcolato in tempo reale in un AudioWorklet, campione per campione: nessun file e **nessun loop**, il suono non si ripete mai. Le voci di bar e biblioteca sono sintetizzate con formanti vocali (vocali, consonanti, intonazione, pause), messe in una stanza con il riverbero e accompagnate da eventi casuali (pagine, passi, tastiere, tazzine, sedie, richiami delle balene). Partono con il focus, volume regolabile, opzionali anche in pausa.
 - **Obiettivo giornaliero** di sessioni, con barra di avanzamento.
 
 ### Storico e salvataggio su GitHub
@@ -52,7 +54,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
   └── sessions-2026-12.json
   ```
   Ogni salvataggio è un commit, quindi hai anche la cronologia completa. La sincronizzazione è bidirezionale: puoi usare Fokus su più computer e lo storico si unisce senza perdere nulla. Il token resta solo nel tuo browser e viene inviato soltanto a `api.github.com`.
-- **Funziona offline** (service worker) ed è installabile come app.
+- **Funziona offline** (service worker) ed è **installabile come app** (PWA) su computer, Android e iPhone. Quando il browser lo permette compare in alto un piccolo pulsante **Installa**; su iPhone/iPad spiega come fare da Safari (Condividi → «Aggiungi alla schermata Home»). Se Fokus è già installata il pulsante non compare. L'installazione richiede che la pagina sia servita in https (per esempio con GitHub Pages), non aperta da file.
 
 ### Scorciatoie da tastiera
 
@@ -65,6 +67,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 | `D` | Annota una distrazione |
 | `A` | Suoni d’ambiente |
 | `V` | Cambia stile del timer |
+| `T` | Cambia tema colori |
 | `+` / `−` | Aggiungi / togli un minuto |
 | `1` `2` `3` | Focus / Pausa breve / Pausa lunga |
 

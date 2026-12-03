@@ -8,7 +8,11 @@
   <meta name="theme-color" content="#07070d">
 
   <link id="favicon" rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fokus">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.webmanifest">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,6 +48,11 @@
     </div>
 
     <div class="header-actions">
+      <!-- Compare solo se l'app si può installare e non è già installata -->
+      <button id="installBtn" class="install-btn" hidden aria-label="Installa Fokus come app" title="Installa Fokus come app">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        <span>Installa</span>
+      </button>
       <button id="ambientBtn" class="icon-btn" aria-label="Suoni d’ambiente (A)" title="Suoni d’ambiente (A)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/></svg>
       </button>
@@ -154,7 +163,7 @@
   </main>
 
   <footer class="footer">
-    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
+    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>T</kbd> tema · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
   </footer>
 
   <!-- ============ Dialog: fine fase ============ -->
@@ -221,6 +230,15 @@
       <h3 class="section-title">Stile del timer</h3>
       <div class="dial-styles" id="dialStyles" role="radiogroup" aria-label="Stile del timer"></div>
       <p class="hint" id="dialHint"></p>
+
+      <h3 class="section-title">Tema colori</h3>
+      <div class="themes" id="themes" role="radiogroup" aria-label="Tema colori"></div>
+      <div class="custom-theme" id="customTheme" hidden>
+        <div class="color-row"><span>Focus</span><span class="pair"><i class="grad" data-grad="focus"></i><input type="color" data-color="focus.0" aria-label="Focus, inizio sfumatura"><input type="color" data-color="focus.1" aria-label="Focus, fine sfumatura"></span></div>
+        <div class="color-row"><span>Pausa breve</span><span class="pair"><i class="grad" data-grad="short"></i><input type="color" data-color="short.0" aria-label="Pausa breve, inizio sfumatura"><input type="color" data-color="short.1" aria-label="Pausa breve, fine sfumatura"></span></div>
+        <div class="color-row"><span>Pausa lunga</span><span class="pair"><i class="grad" data-grad="long"></i><input type="color" data-color="long.0" aria-label="Pausa lunga, inizio sfumatura"><input type="color" data-color="long.1" aria-label="Pausa lunga, fine sfumatura"></span></div>
+        <div class="color-row"><span>Sfondo</span><span class="pair"><input type="color" data-color="bg" aria-label="Colore di sfondo"></span></div>
+      </div>
 
       <h3 class="section-title">Comportamento</h3>
       <label class="switch-row">
@@ -442,6 +460,7 @@
   <script src="js/github.js"></script>
   <script src="js/panels.js"></script>
   <script src="js/dials.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

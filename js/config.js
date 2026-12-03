@@ -44,7 +44,25 @@ window.Fokus = window.Fokus || {};
     ambientVolume: 0.5,
     ambientAlways: false, // suono d'ambiente anche durante le pause
     dialStyle: 'classic', // minimal | classic | segments | orbit | liquid | bloom
+    theme: 'aurora',      // id di F.THEMES, oppure 'custom'
+    customTheme: null,    // { bg, focus: [a, b], short: [a, b], long: [a, b] }
   };
+
+  /**
+   * Temi colore: per ogni fase due colori della sfumatura (+ un terzo d'accompagno
+   * per lo sfondo) e il colore di fondo della pagina.
+   */
+  F.THEMES = [
+    { id: 'aurora',  name: 'Aurora',         bg: '#07070d', focus: ['#8b5cf6', '#ec4899', '#6366f1'], short: ['#22d3ee', '#2dd4bf', '#3b82f6'], long: ['#34d399', '#a3e635', '#14b8a6'] },
+    { id: 'sunset',  name: 'Tramonto',       bg: '#0d0706', focus: ['#f97316', '#ec4899', '#e11d48'], short: ['#fbbf24', '#fb923c', '#f59e0b'], long: ['#f472b6', '#c084fc', '#fb7185'] },
+    { id: 'ocean',   name: 'Oceano',         bg: '#04090f', focus: ['#3b82f6', '#06b6d4', '#1d4ed8'], short: ['#2dd4bf', '#67e8f9', '#0ea5e9'], long: ['#818cf8', '#38bdf8', '#6366f1'] },
+    { id: 'forest',  name: 'Foresta',        bg: '#050a07', focus: ['#22c55e', '#a3e635', '#15803d'], short: ['#84cc16', '#facc15', '#65a30d'], long: ['#2dd4bf', '#4ade80', '#0d9488'] },
+    { id: 'neon',    name: 'Neon',           bg: '#05030a', focus: ['#ff2bd6', '#00e5ff', '#7c3aed'], short: ['#00ffa3', '#00e5ff', '#22d3ee'], long: ['#faff00', '#ff2bd6', '#a3e635'] },
+    { id: 'ember',   name: 'Brace',          bg: '#0c0505', focus: ['#ef4444', '#f97316', '#b91c1c'], short: ['#f59e0b', '#fde047', '#ea580c'], long: ['#fb7185', '#f97316', '#e11d48'] },
+    { id: 'pastel',  name: 'Pastello',       bg: '#0b0a12', focus: ['#c4b5fd', '#f9a8d4', '#a5b4fc'], short: ['#a5f3fc', '#99f6e4', '#bae6fd'], long: ['#bbf7d0', '#fde68a', '#a7f3d0'] },
+    { id: 'gold',    name: 'Notte dorata',   bg: '#0a0806', focus: ['#f59e0b', '#fde68a', '#b45309'], short: ['#fcd34d', '#fef3c7', '#d97706'], long: ['#eab308', '#f5d0fe', '#ca8a04'] },
+    { id: 'mono',    name: 'Monocromo',      bg: '#08080a', focus: ['#f5f5f5', '#a1a1aa', '#d4d4d8'], short: ['#e4e4e7', '#71717a', '#a1a1aa'], long: ['#fafafa', '#52525b', '#d4d4d8'] },
+  ];
 
   /** Fasce orarie usate per calibrare il ritmo. */
   F.BANDS = [
