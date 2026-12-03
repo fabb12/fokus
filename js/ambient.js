@@ -1,8 +1,10 @@
 /**
- * Fokus — suoni d'ambiente generati al volo con la Web Audio API.
- * Nessun file audio da scaricare: ogni suono è costruito da buffer di rumore
- * "loopabili" (la coda sfuma nell'inizio, così il giro non si sente),
- * da oscillatori e da filtri, con modulazioni lente (LFO) per renderlo vivo.
+ * Fokus — suoni d'ambiente.
+ * I suoni realistici (natura, macchine, luoghi, viaggi) sono registrazioni
+ * generate con ElevenLabs, intrecciate a caso senza loop (vedi weave()).
+ * I rumori colorati e il drone, e tutti i suoni quando i file non sono
+ * disponibili, sono sintetizzati al volo con la Web Audio API: buffer di
+ * rumore, oscillatori e filtri, con modulazioni lente (LFO) per renderli vivi.
  *
  * Elenco e descrizioni sono in config.js (F.AMBIENTS).
  */
@@ -16,7 +18,7 @@
     fan: 0.79, ac: 0.79, server: 0.62, generator: 0.92, dryer: 0.56,
     plane: 0.8, train: 0.8, carrain: 0.79, drone: 0.41,
     whales: 0.65, library: 1.0, cafe: 0.3, laundry: 0.92, aquarium: 1.0,
-    highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73,
+    highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73, bowls: 0.8,
   };
   const rand = Math.random;
   const cache = new Map(); // buffer già generati, per tipo
@@ -821,6 +823,20 @@
         break;
       }
 
+      case 'bowls': { // campane tibetane sintetizzate: parziali inarmoniche che battono
+        const room = gain(1);
+        chain(room, filter('lowpass', 6000), out);
+        const F0 = [196, 233, 262, 294, 349, 392];
+        every(5, 11, (t) => {
+          const f0 = F0[Math.floor(rand() * F0.length)] * (0.98 + rand() * 0.04);
+          [[1, 0.16, 14], [2.71, 0.09, 10], [5.15, 0.05, 7], [8.43, 0.025, 4]].forEach(([h, v, d]) => {
+            tone(t, 'sine', [[0, f0 * h]], d, v, room, 0.004);
+            tone(t, 'sine', [[0, f0 * h + 0.7 + rand()]], d * 0.9, v * 0.6, room, 0.004); // battimenti
+          });
+        });
+        break;
+      }
+
       /* --- Natura (altri) --- */
       case 'whales': {
         const lp = filter('lowpass', 260, 3);
@@ -1013,6 +1029,261 @@
     return { out, nodes, timers };
   }
 
+  /* ---------- Registrazioni realistiche (generate con ElevenLabs) ----------
+   * Per i suoni "veri" ci sono alcune registrazioni diverse da ~15 s ciascuna
+   * (audio/ambient/<id>-<n>.mp3). Non vengono mai suonate in loop: il player
+   * le "intreccia" prendendo ogni volta un pezzo a caso (registrazione, punto
+   * di partenza, durata e velocità casuali) e lo sovrappone al precedente con
+   * una dissolvenza lunga a potenza costante. Così non c'è un giro che si
+   * ripete e l'orecchio non trova mai lo stesso punto due volte di fila.
+   * Se i file non si possono caricare (pagina aperta dal disco, prima visita
+   * offline) si usa la sintesi qui sopra.
+   */
+  // Per suono: [file, inizio, fine, guadagno]. Inizio e fine (s) tagliano le
+  // dissolvenze ai bordi della registrazione; il guadagno porta tutte allo
+  // stesso volume percepito (−16 LUFS; biblioteca, bar e acquario un po' meno).
+  const CLIPS = {
+    ac: [['ac-1', 0.3, 14.7, 15.488], ['ac-2', 0.3, 14.7, 17.989], ['ac-3', 0.3, 14.7, 15.136]],
+    aquarium: [['aquarium-1', 0.75, 13.5, 25.704], ['aquarium-2', 0.5, 14.5, 17.579], ['aquarium-3', 0.5, 14.25, 19.498]],
+    bus: [['bus-1', 0.3, 14.7, 9.12], ['bus-2', 0.3, 14.7, 8.511], ['bus-3', 0.3, 14.7, 9.016]],
+    cafe: [['cafe-1', 0.3, 14.7, 10.715], ['cafe-2', 0.3, 14.7, 10.965], ['cafe-3', 0.3, 14.7, 7.586]],
+    carrain: [['carrain-1', 0.3, 14.5, 16.788], ['carrain-2', 0.3, 14.7, 13.646], ['carrain-3', 0.3, 14.7, 16.032]],
+    cruise: [['cruise-1', 0.3, 14.7, 8.035], ['cruise-2', 0.3, 14.7, 8.128], ['cruise-3', 0.3, 14.7, 7.586]],
+    dryer: [['dryer-1', 1.0, 13.25, 1.38], ['dryer-2', 1.25, 13.5, 2.018]],
+    engineroom: [['engineroom-1', 0.3, 14.7, 8.318], ['engineroom-2', 0.3, 14.7, 0.871], ['engineroom-3', 0.5, 14.7, 0.977]],
+    fan: [['fan-1', 0.3, 14.7, 7.244], ['fan-2', 0.3, 14.7, 9.12], ['fan-3', 0.3, 14.7, 9.661]],
+    fire: [['fire-1', 0.3, 14.5, 23.988], ['fire-2', 0.5, 14.25, 33.884], ['fire-3', 0.3, 14.7, 24.266]],
+    generator: [['generator-1', 0.3, 14.7, 14.125], ['generator-2', 0.3, 14.7, 13.646], ['generator-3', 0.3, 14.7, 11.35]],
+    highway: [['highway-1', 0.3, 14.7, 6.918], ['highway-2', 0.3, 14.7, 6.026], ['highway-3', 0.3, 14.7, 7.762]],
+    laundry: [['laundry-1', 0.75, 14.25, 12.445], ['laundry-2', 0.3, 14.5, 11.749], ['laundry-3', 0.5, 14.0, 11.749]],
+    library: [['library-1', 0.3, 14.7, 15.136], ['library-2', 0.3, 14.7, 23.988], ['library-3', 0.3, 14.7, 19.275]],
+    plane: [['plane-1', 0.5, 14.25, 0.912], ['plane-2', 0.3, 14.25, 0.851], ['plane-3', 0.3, 14.7, 1.0]],
+    rain: [['rain-1', 0.3, 14.7, 18.621], ['rain-2', 0.3, 14.7, 29.512], ['rain-3', 0.3, 14.7, 23.442]],
+    server: [['server-1', 0.3, 14.7, 10.351], ['server-2', 0.3, 14.7, 10.839], ['server-3', 0.5, 14.7, 11.614]],
+    train: [['train-1', 0.3, 14.7, 11.482], ['train-2', 0.3, 14.7, 8.913], ['train-3', 0.3, 14.7, 10.965]],
+    underwater: [['underwater-1', 2.1, 14.0, 11.885], ['underwater-2', 6.3, 13.5, 31.623], ['underwater-3', 5.0, 14.7, 23.988]], // senza le due raffiche di bolle
+    water: [['water-1', 0.3, 14.7, 24.266], ['water-2', 0.3, 14.7, 19.275], ['water-3', 0.3, 14.7, 26.915]],
+  };
+  // Canto delle balene: i richiami arrivano uno alla volta, in momenti casuali,
+  // sopra il fondo del mare (le registrazioni "subacqueo", più basse).
+  const CALLS = {
+    // Campane tibetane: rintocchi lunghi che si sovrappongono, uno ogni 4–9 s,
+    // mentre i precedenti risuonano ancora. Nessun fondo: la coda è il fondo.
+    bowls: {
+      overlap: true, fadeIn: 0.01, gap: [4, 9], rate: [0.96, 1.03],
+      calls: [['bowls-1', 0.03, 14.9, 1.762], ['bowls-2', 0.25, 14.9, 1.116], ['bowls-3', 0.23, 14.9, 1.104],
+        ['bowls-4', 0, 11.9, 2.265], ['bowls-5', 0, 11.9, 0.871], ['bowls-6', 0, 11.9, 1.259]],
+    },
+    whales: {
+      bed: 'underwater', bedGain: 0.45, gap: [2, 9],
+      calls: [['whales-1', 0.7, 4.6, 4.121], ['whales-1', 6.2, 11.1, 2.917], ['whales-2', 0.7, 5.1, 6.683], ['whales-2', 6.7, 11.35, 3.673], ['whales-3', 0.95, 6.1, 6.761], ['whales-3', 7.45, 12.35, 5.754]],
+    },
+  };
+  // Volume complessivo delle registrazioni, per suono (1 se non indicato).
+  const SAMPLE_LEVEL = { fire: 0.75, underwater: 0.75, whales: 1.3, bowls: 1.4 };
+  // Suoni a cui una piccola variazione di velocità (±3%) aggiunge varietà senza
+  // che si senta: acqua, fuoco, pioggia. Motori e voci restano intonati.
+  const DRIFT = new Set(['rain', 'water', 'underwater', 'fire', 'carrain', 'aquarium', 'laundry']);
+  const fileCache = new Map(); // `${file}@${sampleRate}` → Promise<AudioBuffer>
+
+  function decode(c, data) {
+    return new Promise((res, rej) => c.decodeAudioData(data, res, rej));
+  }
+
+  function loadFile(c, name) {
+    const key = `${name}@${c.sampleRate}`;
+    if (!fileCache.has(key)) {
+      const p = fetch(`audio/ambient/${name}.mp3`)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((b) => decode(c, b));
+      p.catch(() => fileCache.delete(key)); // riprova la prossima volta
+      fileCache.set(key, p);
+    }
+    return fileCache.get(key);
+  }
+
+  /** Carica un elenco [file, inizio, fine, guadagno] → [{ buf, a, b, g }]. */
+  const loadList = (c, list) => Promise.all(list.map(([f, a, b, g]) =>
+    loadFile(c, f).then((buf) => ({ buf, a, b: Math.min(b, buf.duration), g }))));
+
+  /** Registrazioni di un suono; null se non ce ne sono o non si possono caricare. */
+  async function loadClips(c, id) {
+    const ev = CALLS[id];
+    if (!(CLIPS[id] || ev) || location.protocol === 'file:' || !window.fetch) return null;
+    try {
+      if (ev) {
+        const [bed, calls] = await Promise.all([ev.bed ? loadList(c, CLIPS[ev.bed]) : [], loadList(c, ev.calls)]);
+        return { bed, calls };
+      }
+      return { bed: await loadList(c, CLIPS[id]) };
+    } catch (_) { return null; }
+  }
+
+  /** Curve di dissolvenza a potenza costante (seno/coseno). */
+  const FADE_IN = new Float32Array(128).map((_, i) => Math.sin((i / 127) * Math.PI / 2));
+  const FADE_OUT = FADE_IN.slice().reverse();
+
+  const scaled = (curve, g) => curve.map((v) => v * g);
+
+  // Curva della saturazione morbida: l'ingresso ±1 della curva vale ±2.
+  const SOFT_CLIP = new Float32Array(2049).map((_, i) => {
+    const x = (i / 1024 - 1) * 2;
+    const a = Math.abs(x);
+    return Math.sign(x) * (a <= 0.7 ? a : 0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3));
+  });
+
+  /**
+   * Intreccia senza fine pezzi casuali delle registrazioni: ogni pezzo entra
+   * mentre il precedente esce, con la stessa dissolvenza a potenza costante,
+   * quindi il volume non ha buchi né gobbe. I pezzi vengono programmati con
+   * 20 s di anticipo, così il suono regge anche se la scheda è in background.
+   */
+  function weave(c, id, clips, dest, live) {
+    const drift = DRIFT.has(id);
+    // La dissolvenza non può superare metà del pezzo più corto disponibile.
+    const maxFade = Math.min(4.5, (Math.min(...clips.map(({ a, b }) => b - a)) / 1.03 - 1) / 2);
+    let next = c.currentTime + 0.05; // quando parte il prossimo pezzo
+    let fadeIn = 0.6;                // dissolvenza d'ingresso del prossimo pezzo
+    let lastClip = -1;
+    const recent = [];               // punti usati di recente: [clip, offset]
+
+    const grain = () => {
+      // Mai la stessa registrazione due volte di fila.
+      let i = Math.floor(rand() * clips.length);
+      if (clips.length > 1 && i === lastClip) i = (i + 1 + Math.floor(rand() * (clips.length - 1))) % clips.length;
+      const { buf, a, b, g } = clips[i];
+      const rate = drift ? 0.97 + rand() * 0.06 : 1;
+      const fadeOut = Math.min(maxFade, 2.5 + rand() * 2);
+      // Durata in tempo reale: tra 6 e 12 s, abbastanza per entrambe le dissolvenze.
+      const len = Math.min((b - a) / rate, Math.max(fadeIn + fadeOut + 1.5, 6 + rand() * 6));
+      const fo = Math.min(fadeOut, (len - fadeIn) * 0.6);
+      // Punto di partenza: lontano da quelli usati di recente sulla stessa registrazione.
+      const span = Math.max(0, b - a - len * rate);
+      let offset = a + rand() * span;
+      for (let k = 0; k < 8 && recent.some(([ci, o]) => ci === i && Math.abs(o - offset) < 3); k++) {
+        offset = a + rand() * span;
+      }
+      recent.push([i, offset]);
+      if (recent.length > 6) recent.shift();
+      lastClip = i;
+
+      const t = Math.max(next, c.currentTime + 0.02);
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      s.playbackRate.value = rate;
+      const env = c.createGain();
+      env.gain.value = 0;
+      env.gain.setValueCurveAtTime(scaled(FADE_IN, g), t, fadeIn);
+      env.gain.setValueCurveAtTime(scaled(FADE_OUT, g), t + len - fo, fo);
+      s.connect(env);
+      env.connect(dest);
+      s.start(t, offset);
+      s.stop(t + len + 0.05);
+      live.add(s);
+      s.onended = () => { live.delete(s); env.disconnect(); };
+
+      next = t + len - fo; // il prossimo entra mentre questo esce
+      fadeIn = fo;
+    };
+
+    return () => { while (next < c.currentTime + 20) grain(); };
+  }
+
+  /**
+   * Eventi isolati (i richiami delle balene): uno alla volta, a intervalli
+   * casuali, ognuno con volume, posizione nello spazio e intonazione un po'
+   * diversi, e mai lo stesso due volte di fila.
+   */
+  function sprinkle(c, calls, ev, dest, live) {
+    const { gap, overlap = false, fadeIn = 0.25, rate: [r0, r1] = [0.92, 1.06] } = ev;
+    let next = c.currentTime + (overlap ? 0.1 : 1 + rand() * 3);
+    let last = -1;
+    const pan = c.createStereoPanner ? () => {
+      const p = c.createStereoPanner();
+      p.pan.value = (rand() * 2 - 1) * 0.6;
+      return p;
+    } : () => c.createGain();
+    const shot = () => {
+      let i = Math.floor(rand() * calls.length);
+      if (calls.length > 1 && i === last) i = (i + 1) % calls.length;
+      last = i;
+      const { buf, a, b, g } = calls[i];
+      const rate = r0 + rand() * (r1 - r0); // un altro esemplare, un'altra distanza
+      const len = (b - a) / rate;
+      const t = Math.max(next, c.currentTime + 0.02);
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      s.playbackRate.value = rate;
+      const env = c.createGain();
+      const v = g * (0.7 + rand() * 0.3);
+      env.gain.value = 0;
+      env.gain.setValueCurveAtTime(scaled(FADE_IN, v), t, fadeIn);
+      env.gain.setValueCurveAtTime(scaled(FADE_OUT, v), t + len - 0.6, 0.6);
+      const p = pan();
+      s.connect(env);
+      env.connect(p);
+      p.connect(dest);
+      s.start(t, a);
+      s.stop(t + len + 0.05);
+      live.add(s);
+      s.onended = () => { live.delete(s); env.disconnect(); p.disconnect(); };
+      next = (overlap ? t : t + len) + gap[0] + rand() * (gap[1] - gap[0]);
+    };
+    return () => { while (next < c.currentTime + 20) shot(); };
+  }
+
+  /**
+   * Grafo per un suono registrato: intreccio (+ eventuali richiami), un lieve
+   * "respiro" del volume e un limitatore che ferma i rari picchi (scoppi del
+   * camino, schizzi d'acqua) prima che distorcano, anche a volume pieno.
+   */
+  function buildClips(c, id, rec) {
+    const out = c.createGain();
+    const breath = c.createGain();
+    const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 4;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.2;
+    // Dopo il compressore, una saturazione morbida: lineare fino al 70% e poi
+    // arrotondata, così nemmeno lo scoppio più secco supera il fondo scala.
+    const half = c.createGain(); // la curva copre ±2: si entra a metà
+    half.gain.value = 0.5;
+    const clip = c.createWaveShaper();
+    clip.curve = SOFT_CLIP;
+    clip.oversample = '2x';
+    breath.connect(out);
+    out.connect(limiter);
+    limiter.connect(half);
+    half.connect(clip);
+
+    const live = new Set();
+    const pumps = [];
+    const ev = CALLS[id];
+    if (ev) {
+      if (ev.bed) {
+        const bed = c.createGain();
+        bed.gain.value = ev.bedGain;
+        bed.connect(breath);
+        pumps.push(weave(c, ev.bed, rec.bed, bed, live));
+      }
+      pumps.push(sprinkle(c, rec.calls, ev, breath, live));
+    } else {
+      pumps.push(weave(c, id, rec.bed, breath, live));
+    }
+    const pump = () => pumps.forEach((f) => f());
+    pump();
+    // Ogni 6–14 s il livello si sposta piano di poco (±1 dB): vivo, mai statico.
+    const sway = () => breath.gain.setTargetAtTime(0.89 + rand() * 0.22, c.currentTime, 3 + rand() * 3);
+    sway();
+    const stopAll = { stop() { live.forEach((s) => { try { s.stop(); } catch (_) { /* già fermo */ } }); } };
+    return {
+      out, tail: clip, nodes: [stopAll], pump,
+      timers: [setInterval(pump, 2000), setInterval(sway, 6000 + rand() * 8000)],
+    };
+  }
+
   /* ---------- API ---------- */
 
   let pending = null; // suono in preparazione (il generatore si carica in modo asincrono)
@@ -1021,22 +1292,24 @@
     if (!id || id === 'off' || !LEVEL[id]) { stop(); return; }
     const c = F.sound.context();
     if (!c) return;
-    const target = LEVEL[id] * volume;
+    const level = (rec) => (rec ? SAMPLE_LEVEL[id] ?? 1 : LEVEL[id]) * volume;
     if (active && active.id === id) {
-      active.out.gain.setTargetAtTime(target, c.currentTime, 0.15);
+      active.out.gain.setTargetAtTime(level(active.recorded), c.currentTime, 0.15);
       return;
     }
-    if (pending && pending.id === id) { pending.target = target; return; }
+    if (pending && pending.id === id) { pending.level = level; return; }
     stop();
-    const me = { id, target };
+    const me = { id, level };
     pending = me;
-    const live = await prepare(c);
+    const [clips, live] = await Promise.all([loadClips(c, id), prepare(c)]);
     if (pending !== me) return; // nel frattempo è stato scelto altro o fermato
     pending = null;
-    const graph = build(c, id, live);
+    const graph = clips ? buildClips(c, id, clips) : build(c, id, live);
     if (!graph) return;
+    graph.recorded = !!clips;
+    me.target = me.level(graph.recorded);
     graph.out.gain.value = 0.0001;
-    graph.out.connect(c.destination);
+    (graph.tail || graph.out).connect(c.destination);
     graph.out.gain.setTargetAtTime(me.target, c.currentTime, 0.6); // dissolvenza in entrata
     active = { id, ...graph };
   }
@@ -1052,9 +1325,9 @@
     setTimeout(() => {
       a.nodes.forEach((n) => { try { n.stop(); } catch (_) { /* già fermo */ } });
       (a.timers || []).forEach(clearInterval);
-      a.out.disconnect();
+      (a.tail || a.out).disconnect();
     }, 1500);
   }
 
-  F.ambient = { play, stop, build, prepare, LEVEL, get playing() { return active ? active.id : null; } };
+  F.ambient = { play, stop, build, prepare, loadClips, buildClips, LEVEL, get playing() { return active ? active.id : null; } };
 })(window.Fokus);

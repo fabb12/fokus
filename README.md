@@ -34,7 +34,7 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 - **Tutto in una schermata**: al 100% di zoom la pagina si adatta all’altezza della finestra senza barra di scorrimento. Il quadrante si ridimensiona e, solo sugli schermi più bassi, si nascondono gli accessori (scorciatoie, consiglio, etichette; in pausa resta visibile solo l’esercizio in corso). Lo scorrimento torna solo se ingrandisci molto.
 - **Temi colore** (*Impostazioni → Tema colori* o tasto `T`): Aurora, Tramonto, Oceano, Foresta, Neon, Brace, Pastello, Notte dorata, Monocromo, oppure **Personalizzato**, con la sfumatura di ogni fase e lo sfondo scelti con il selettore colore.
 - **Modalità zen** a schermo intero: restano solo il tempo e l’attività.
-- **Suoni morbidi** generati con la Web Audio API (nessun file audio) e **notifiche** del browser quando sei su un’altra scheda.
+- **Campanelle registrate** (generate con ElevenLabs: una nota chiara all’avvio, un rintocco grave in pausa, un arpeggio che sale a fine focus, una campana tibetana a fine pausa) e **notifiche** del browser quando sei su un’altra scheda.
 - **Statistiche**: sessioni e minuti di oggi, giorni consecutivi, grafico degli ultimi 7 giorni, tempo per attività.
 - Lo schermo **non si spegne** mentre il timer scorre (Screen Wake Lock, dove supportato).
 - Timer **preciso anche in background** (calcolato sull’orario di fine) e **ripristinato** se ricarichi la pagina.
@@ -56,7 +56,11 @@ Scrivi su cosa stai lavorando e cosa vuoi aver finito, premi *Inizia* e guarda i
 - **Mappa dell’energia**: una griglia giorno × ora delle ultime 8 settimane mostra quando ti concentri meglio, con il consiglio della finestra di 2 ore più produttiva.
 - **Pausa attiva**: invece di un generico «fai una pausa», una mini‑routine (occhi, collo, spalle, alzarsi, bere, respirare…) scelta in base alla durata della pausa e a **quanto sei stato seduto**, che avanza da sola con il timer.
 - **Focus insieme**: crei un link e chi lo apre lavora con il tuo stesso ritmo, con focus e pause che iniziano insieme (*body doubling* a distanza). Non serve un server: il timer è calcolato dallo stesso orario di partenza contenuto nel link.
-- **25 suoni d’ambiente** generati in tempo reale (nessun file audio), divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone). Tutto è calcolato in tempo reale in un AudioWorklet, campione per campione: nessun file e **nessun loop**, il suono non si ripete mai. Le voci di bar e biblioteca sono sintetizzate con formanti vocali (vocali, consonanti, intonazione, pause), messe in una stanza con il riverbero e accompagnate da eventi casuali (pagine, passi, tastiere, tazzine, sedie, richiami delle balene). Partono con il focus, volume regolabile, opzionali anche in pausa.
+- **26 suoni d’ambiente**, divisi per famiglia: *rumori colorati* (brown, pink, white noise), *natura* (pioggia costante, ruscello, subacqueo, camino, canto delle balene), *macchine* (ventola industriale, condizionatore d’albergo, server room, generatore elettrico, phon), *luoghi* (biblioteca, bar tranquillo, lavanderia, acquario), *in viaggio* (cabina d’aereo, treno, auto in autostrada, autobus, nave da crociera, sala motori, pioggia in auto) e *atmosfere* (ambient drone, campane tibetane).
+  - I suoni reali sono **registrazioni realistiche** generate con ElevenLabs (2–3 registrazioni diverse da 15 s per suono, in `audio/ambient/`), **senza effetto loop**: il player non ripete mai un file in giro, ma lo “intreccia” prendendo ogni volta un pezzo a caso (registrazione, punto di partenza, durata da 6 a 12 s e, per acqua, fuoco e pioggia, velocità ±3%) e lo sovrappone al precedente con una dissolvenza lunga a potenza costante, mai due volte di fila dalla stessa registrazione né dallo stesso punto. Il volume “respira” di ±1 dB e un limitatore ferma i rari picchi (scoppi del camino, schizzi). Tutte le registrazioni sono allo stesso volume percepito.
+  - Il canto delle balene e le campane tibetane sono **eventi**: i richiami e i rintocchi arrivano in momenti casuali, ognuno con volume, posizione e intonazione un po’ diversi (le campane si sovrappongono mentre le precedenti risuonano ancora).
+  - I rumori colorati e il drone sono calcolati in tempo reale in un AudioWorklet, campione per campione. La stessa sintesi (con voci a formanti per bar e biblioteca) fa da riserva per tutti i suoni quando i file non si possono caricare, per esempio aprendo la pagina dal disco.
+  - I file si scaricano solo quando scegli un suono e poi restano in cache, anche offline. Partono con il focus, volume regolabile, opzionali anche in pausa.
 - **Obiettivo giornaliero** di sessioni, con barra di avanzamento.
 
 ### Storico e salvataggio su GitHub
@@ -102,8 +106,8 @@ fokus/
 ├── js/
 │   ├── config.js         # modalità, preset, suggerimenti
 │   ├── storage.js        # storico, taccuino, backup (localStorage)
-│   ├── sound.js          # segnali sonori con Web Audio API
-│   ├── ambient.js        # rumore bruno, pioggia, acqua che scorre
+│   ├── sound.js          # campanelle (audio/ui), con riserva sintetizzata
+│   ├── ambient.js        # suoni d'ambiente: registrazioni intrecciate + sintesi
 │   ├── timer.js          # motore del conto alla rovescia
 │   ├── insights.js       # ritmo ideale, mappa dell’energia, pausa attiva
 │   ├── together.js       # sessioni condivise via link
@@ -116,6 +120,9 @@ fokus/
 │   └── app.js            # interfaccia e logica delle fasi
 ├── assets/
 │   └── icon.svg          # icona dell’app
+├── audio/
+│   ├── ambient/          # registrazioni dei suoni d'ambiente (ElevenLabs)
+│   └── ui/               # campanelle di avvio, pausa e fine fase
 ├── manifest.webmanifest  # installabile come app (PWA)
 ├── sw.js                 # service worker: funziona offline
 ├── LICENSE
