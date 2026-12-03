@@ -154,7 +154,7 @@
   </main>
 
   <footer class="footer">
-    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
+    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>T</kbd> tema · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
   </footer>
 
   <!-- ============ Dialog: fine fase ============ -->
@@ -221,6 +221,15 @@
       <h3 class="section-title">Stile del timer</h3>
       <div class="dial-styles" id="dialStyles" role="radiogroup" aria-label="Stile del timer"></div>
       <p class="hint" id="dialHint"></p>
+
+      <h3 class="section-title">Tema colori</h3>
+      <div class="themes" id="themes" role="radiogroup" aria-label="Tema colori"></div>
+      <div class="custom-theme" id="customTheme" hidden>
+        <div class="color-row"><span>Focus</span><span class="pair"><i class="grad" data-grad="focus"></i><input type="color" data-color="focus.0" aria-label="Focus, inizio sfumatura"><input type="color" data-color="focus.1" aria-label="Focus, fine sfumatura"></span></div>
+        <div class="color-row"><span>Pausa breve</span><span class="pair"><i class="grad" data-grad="short"></i><input type="color" data-color="short.0" aria-label="Pausa breve, inizio sfumatura"><input type="color" data-color="short.1" aria-label="Pausa breve, fine sfumatura"></span></div>
+        <div class="color-row"><span>Pausa lunga</span><span class="pair"><i class="grad" data-grad="long"></i><input type="color" data-color="long.0" aria-label="Pausa lunga, inizio sfumatura"><input type="color" data-color="long.1" aria-label="Pausa lunga, fine sfumatura"></span></div>
+        <div class="color-row"><span>Sfondo</span><span class="pair"><input type="color" data-color="bg" aria-label="Colore di sfondo"></span></div>
+      </div>
 
       <h3 class="section-title">Comportamento</h3>
       <label class="switch-row">
