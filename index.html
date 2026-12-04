@@ -91,6 +91,11 @@
         <button type="button" id="projectChip" class="project-chip" hidden></button>
         <button type="button" id="checkChip" class="check-chip" hidden title="Controlli attivi: Fokus ti chiederà a sorpresa se sei sul tuo obiettivo. Clicca per un controllo adesso." aria-label="Controlli attivi. Clicca per un controllo adesso."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>controlli</span></button>
       </div>
+      <button type="button" id="planLine" class="plan-line" title="La lista di oggi (L)" aria-label="La lista di attività di oggi (L)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2"/><circle cx="5" cy="18" r="1.3"/></svg>
+        <span id="planLineText">Oggi: scrivi cosa vuoi finire</span>
+        <span id="planDots" class="plan-dots" aria-hidden="true"></span>
+      </button>
       <div id="resume" class="resume" hidden>
         <span class="resume-label">Riparti da</span>
         <span id="resumeText" class="resume-text"></span>
@@ -167,7 +172,7 @@
   </main>
 
   <footer class="footer">
-    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>T</kbd> tema · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
+    <span class="kbd-hints"><kbd>Spazio</kbd> avvia/pausa · <kbd>R</kbd> ricomincia · <kbd>S</kbd> salta · <kbd>Z</kbd> zen · <kbd>D</kbd> distrazione · <kbd>L</kbd> lista di oggi · <kbd>A</kbd> ambiente · <kbd>V</kbd> stile · <kbd>T</kbd> tema · <kbd>+</kbd>/<kbd>−</kbd> minuti</span>
   </footer>
 
   <!-- ============ Dialog: fine fase ============ -->
@@ -186,6 +191,7 @@
           <button type="button" class="outcome" data-outcome="partial" role="radio" aria-checked="false"><b><svg viewBox="0 0 16 16" class="half" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg></b>In parte</button>
           <button type="button" class="outcome" data-outcome="no" role="radio" aria-checked="false"><b>✕</b>No</button>
         </div>
+        <button type="button" id="planNext" class="plan-next" hidden></button>
         <label class="note">
           <span>Dove ti sei fermato? Il prossimo passo è…</span>
           <input id="noteInput" type="text" maxlength="140" autocomplete="off" placeholder="es. riprendere dal paragrafo 3, manca la conclusione">
@@ -405,6 +411,25 @@
     </form>
   </dialog>
 
+  <!-- ============ Dialog: la lista di oggi ============ -->
+  <dialog id="planDialog" class="plan" aria-labelledby="planTitle">
+    <div class="dialog-body">
+      <header class="dialog-head">
+        <h2 id="planTitle">Oggi</h2>
+        <button type="button" class="icon-btn" id="planClose" aria-label="Chiudi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <p class="hint plan-summary" id="planSummary"></p>
+      <ul id="planList" class="plan-list"></ul>
+      <form id="planForm" class="plan-add">
+        <input id="planInput" class="text" type="text" maxlength="80" autocomplete="off" placeholder="Aggiungi un’attività…" aria-label="Nuova attività">
+        <button class="ctrl ctrl-main small">Aggiungi</button>
+      </form>
+      <p class="hint small">Meglio 3–5 cose. Tocca un’attività per lavorarci adesso. I pallini sono i focus: pieni quelli fatti, vuoti quelli che Fokus stima ancora (− e + per cambiarli).</p>
+    </div>
+  </dialog>
+
   <!-- ============ Dialog: controllo durante il focus ============ -->
   <dialog id="checkinDialog" class="confirm checkin" aria-labelledby="checkinTitle">
     <form method="dialog" class="dialog-body center">
@@ -493,6 +518,7 @@
   <!-- Script classici (funzionano anche aprendo il file con doppio clic) -->
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/plan.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/ambient.js"></script>
   <script src="js/timer.js"></script>

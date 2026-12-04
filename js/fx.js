@@ -1,7 +1,8 @@
 /**
  * Fokus — effetti animati del quadrante su <canvas>: scintille che si staccano
  * dal punto dell'anello, bolle che salgono nel liquido, petali che cadono,
- * stelle cadenti e polvere di cometa. Le particelle interagiscono con le cifre
+ * stelle cadenti e polvere di cometa; con alcuni suoni d'ambiente anche neve e
+ * foglie secche (vedi «Il tempo del suono d'ambiente»). Le particelle interagiscono con le cifre
  * dell'ora (glyphs.js): le scintille ci rimbalzano e le fanno brillare, i petali
  * ci si posano e poi scivolano giù. Usa i colori del tema in tempo reale,
  * si ferma quando la scheda non è visibile e rispetta "riduci movimento".
@@ -30,6 +31,21 @@
 
   /* ---------- Le cifre dell'ora come ostacolo ---------- */
   const TEXT_FX = { classic: 1, segments: 1, orbit: 1, bloom: 1 };
+
+  /* ---------- Il tempo del suono d'ambiente ----------
+   * Con alcuni suoni la scena si accorda: col Nevischio cade la neve e si posa
+   * sui bordi superiori delle cifre, sempre più alta, finché il tempo non cambia
+   * la cifra (e la neve scivola giù) o finché non smetti; con Foglie e canneto
+   * cadono foglie secche che si posano sulle cifre e poi scivolano via.
+   * Vale per tutti gli stili del quadrante.
+   */
+  const WEATHER = { sleet: 'snow', leaves: 'leaves' };
+  const weather = () => (F.ambient && WEATHER[F.ambient.playing]) || null;
+  const BIN = 3, BINS = Math.ceil(340 / BIN);
+  const cap = new Float32Array(BINS).fill(NaN);   // bordo superiore della cifra, per colonna
+  const snow = new Float32Array(BINS);            // altezza della neve posata, per colonna
+  let capVersion = -1, snowLeft = false;
+  const LEAF_COLORS = ['#c9792b', '#b5562a', '#d9a441', '#8f5a2b', '#a8712f', '#c0623a'];
 
   // Inclinazione del telefono (tilt.js): il pelo del liquido resta orizzontale,
   // gocce, granelli e petali cadono verso il basso vero, le bolle salgono verso l'alto vero.
@@ -242,9 +258,149 @@
     }
   }
 
+  function spawnWeather(w, dt) {
+    const [gdx] = fallDir();
+    if (w === 'snow') {
+      emit('snow', st.running ? 13 : 9, dt, () => {
+        const sz = 0.5 + rnd() ** 2 * 1.6;
+        add({
+          kind: 'flake', x: -40 + rnd() * 420 - gdx * 120, y: -PAD - 4, vx: 0, vy: 16 + sz * 10 + rnd() * 10,
+          size: sz, phase: rnd() * TAU, wob: 4 + rnd() * 10, life: 40,
+        });
+      });
+    } else if (w === 'leaves') {
+      emit('leaf', st.running ? 0.6 : 0.4, dt, () => add({
+        kind: 'petal', leaf: true, x: 20 + rnd() * 300, y: -PAD, vx: 6 + rnd() * 10, vy: 4,
+        rot: rnd() * TAU, spin: (rnd() - 0.5) * 3, life: 16, size: 0.4 + rnd() * 0.25, phase: rnd() * TAU,
+        color: LEAF_COLORS[(rnd() * LEAF_COLORS.length) | 0],
+      }));
+    }
+  }
+
+  /** Il bordo superiore delle cifre, colonna per colonna (si ricalcola quando cambia l'ora). */
+  function updateCaps(gv) {
+    if (gv === capVersion) return;
+    capVersion = gv;
+    for (let i = 0; i < BINS; i++) {
+      const x = i * BIN + BIN / 2;
+      let top = NaN;
+      for (let y = 70; y < 280; y += 1.5) if (glyphAt(x, y)[0] > 0.5) { top = y + 1; break; }
+      // la cifra è cambiata sotto la neve: quella neve scivola giù
+      if (snow[i] > 0.05 && !(Math.abs(top - cap[i]) <= 2.5)) {
+        if (snow[i] > 0.8 && rnd() < 0.6) {
+          add({ kind: 'flake', x, y: cap[i] - snow[i], vx: (rnd() - 0.5) * 14, vy: 8, size: 0.8 + rnd() * 0.8, phase: rnd() * TAU, wob: 2, life: 6, loose: true });
+        }
+        snow[i] = 0;
+      }
+      cap[i] = top;
+    }
+  }
+
+  /** Un fiocco tocca la neve o il bordo di una cifra: si posa. */
+  function settle(p) {
+    if (!textOn || p.loose) return false;
+    const i = Math.floor(p.x / BIN);
+    if (i < 0 || i >= BINS || !(cap[i] > 0)) return false;
+    const top = cap[i] - snow[i];
+    if (p.y < top - 0.5 || p.y > cap[i] + 5) return false;
+    snow[i] = Math.min(10, snow[i] + 0.45 + p.size * 0.45);
+    // la neve non regge pareti ripide: l'eccesso scivola ai lati
+    for (let k = 0; k < 3; k++) {
+      for (const j of [i - 1, i + 1]) {
+        if (j < 0 || j >= BINS || !(cap[j] > 0) || Math.abs(cap[j] - cap[i]) > 4) continue;
+        const d = (cap[i] - snow[i]) - (cap[j] - snow[j]);
+        if (d < -1.6) { const m = (-d - 1.6) / 2; snow[i] -= m; snow[j] += m; }
+      }
+    }
+    snowLeft = true;
+    return true;
+  }
+
+  /** Disegna la neve posata e la fa sciogliere piano (più in fretta se ha smesso di nevicare). */
+  function snowCaps(dt, w, gv) {
+    if (!snowLeft) return;
+    if (textOn) updateCaps(gv);
+    const melt = (w === 'snow' ? 0.006 : 0.35) * dt;
+    let any = false;
+    ctx.globalCompositeOperation = 'source-over';
+    let run = [];
+    const flush = () => {
+      if (run.length < 1) { run = []; return; }
+      const first = run[0], lastI = run[run.length - 1];
+      const shape = () => {
+        ctx.beginPath();
+        ctx.moveTo(first * BIN, cap[first] + 1);
+        ctx.lineTo(first * BIN, cap[first] - snow[first] * 0.6);
+        run.forEach((i) => ctx.lineTo(i * BIN + BIN / 2, cap[i] - snow[i]));
+        ctx.lineTo((lastI + 1) * BIN, cap[lastI] - snow[lastI] * 0.6);
+        ctx.lineTo((lastI + 1) * BIN, cap[lastI] + 1);
+        ctx.closePath();
+      };
+      // ombra azzurra sotto la neve, così si stacca dalle cifre chiare
+      ctx.save();
+      ctx.shadowColor = 'rgba(40,60,130,.75)';
+      ctx.shadowBlur = 2.5 * scale;
+      ctx.shadowOffsetY = 1.2 * scale;
+      ctx.globalAlpha = 0.97;
+      const g = ctx.createLinearGradient(0, cap[first] - 10, 0, cap[first] + 1);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#c9d8f5');
+      ctx.fillStyle = g;
+      shape();
+      ctx.fill();
+      ctx.restore();
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = 'rgba(120,145,205,.9)';
+      ctx.lineWidth = 0.7;
+      shape();
+      ctx.stroke();
+      run = [];
+    };
+    for (let i = 0; i < BINS; i++) {
+      if (snow[i] > 0) snow[i] = Math.max(0, snow[i] - melt);
+      const ok = snow[i] > 0.05 && cap[i] > 0;
+      if (ok) {
+        any = true;
+        if (run.length && Math.abs(cap[i] - cap[run[run.length - 1]]) > 4) flush();
+        run.push(i);
+      } else flush();
+    }
+    flush();
+    ctx.globalAlpha = 1;
+    snowLeft = any;
+  }
+
   /* ---------- Disegno ---------- */
 
+  function drawLeaf(p, alpha) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    const sz = 0.9 * (p.size || 1);
+    const turn = p.landed ? 0.5 : 0.35 + 0.65 * Math.abs(Math.cos(p.phase + p.age * 2.6)); // gira nell'aria
+    ctx.scale(sz, sz * turn);
+    ctx.globalAlpha = alpha * 0.95;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();                                  // foglia appuntita, un po' asimmetrica
+    ctx.moveTo(0, 30);
+    ctx.bezierCurveTo(-22, 16, -20, -12, 0, -30);
+    ctx.bezierCurveTo(18, -10, 24, 14, 0, 30);
+    ctx.fill();
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.strokeStyle = 'rgba(60,30,10,.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 38); ctx.lineTo(0, -24);          // gambo e nervatura
+    ctx.moveTo(0, 8); ctx.lineTo(-11, -4);
+    ctx.moveTo(0, 0); ctx.lineTo(10, -11);
+    ctx.moveTo(0, 16); ctx.lineTo(11, 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawPetal(p, alpha) {
+    if (p.leaf) { drawLeaf(p, alpha); return; }
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.translate(p.x, p.y);
@@ -300,6 +456,25 @@
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(p.x - p.size * 0.35, p.y - p.size * 0.35, Math.max(0.4, p.size * 0.28), 0, TAU); ctx.fill();
+      } else if (p.kind === 'flake') {              // fiocco di neve: scende piano, ondeggiando
+        const [gdx, gdy] = fallDir();
+        const side = Math.sin(p.phase + p.age * 1.3) * p.wob + p.vx;
+        p.x += (side * gdy + p.vy * gdx) * dt;
+        p.y += (p.vy * gdy - side * gdx) * dt;
+        if (p.y > 340 + PAD || p.x < -PAD || p.x > 340 + PAD) continue;
+        if ((st.style === 'liquid' || st.style === 'orb') && Math.hypot(p.x - C, p.y - C) < (st.style === 'orb' ? 128 : 146)
+          && p.y >= surfaceAt(st.style, p.x)) {      // cade nel liquido: si scioglie con un cerchio
+          if (rnd() < 0.35) add({ kind: 'ripple', x: p.x, y: p.y, r0: 1, r1: 5 + p.size * 3, life: 0.6, width: 0.6, alpha: 0.35, color: '#ffffff', flat: true });
+          continue;
+        }
+        if (settle(p)) continue;
+        const k = p.age / p.life;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = (p.loose ? 1 - k : Math.min(1, p.age * 2)) * 0.25;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2.2, 0, TAU); ctx.fill();
+        ctx.globalAlpha *= 3.4;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill();
       } else if (p.kind === 'ripple') {              // anello che si allarga dal punto toccato
         const k = p.age / p.life;
         const r = p.r0 + (p.r1 - p.r0) * (1 - (1 - k) ** 2.2);
@@ -370,7 +545,7 @@
           p.rest = 1.5 + rnd() * 2.5;
           p.slide = (glyphNormal(p.x, p.y + 4)[0] >= 0 ? 1 : -1) * (6 + rnd() * 8);
           p.life = Math.max(p.life, p.age + p.rest + 4);
-          add({ kind: 'glint', x: p.x, y: p.y, life: 0.4, size: 4, color: colorB });
+          add({ kind: 'glint', x: p.x, y: p.y, life: 0.4, size: 4, color: p.leaf ? '#ffd9a0' : colorB });
         }
         const k = p.age / p.life;
         drawPetal(p, k < 0.75 ? 1 : 1 - (k - 0.75) / 0.25);
@@ -421,7 +596,8 @@
     last = t;
     if (!canvas || document.hidden) return;
     const off = reduce.matches || st.style === 'minimal' || document.body.classList.contains('dragging-dial');
-    if (off && !parts.length) {
+    const w = reduce.matches ? null : weather();
+    if (off && !parts.length && !w && !snowLeft) {
       if (canvas.dataset.dirty) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); delete canvas.dataset.dirty; }
       return;
     }
@@ -429,10 +605,14 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale);
-    textOn = !!(F.glyphs && TEXT_FX[st.style] && !reduce.matches && F.glyphs.update() >= 0);
+    const gv = F.glyphs && (TEXT_FX[st.style] || w || snowLeft) && !reduce.matches ? F.glyphs.update() : -1;
+    textOn = gv >= 0;
     light(t);
     if (!off) spawn(dt);
+    if (w) spawnWeather(w, dt);
+    if (w === 'snow' && textOn) updateCaps(gv);
     step(dt);
+    snowCaps(dt, w, gv);
     canvas.dataset.dirty = '1';
   }
 
@@ -462,6 +642,31 @@
     }
   }
 
+  /** Il dito scuote la neve dalle cifre e fa volare le foglie posate. */
+  function pokeWeather(x, y, tap, vx) {
+    if (snowLeft) {
+      for (let i = 0; i < BINS; i++) {
+        const bx = i * BIN + BIN / 2;
+        if (snow[i] < 0.3 || Math.abs(bx - x) > (tap ? 34 : 16) || Math.abs(cap[i] - y) > 50) continue;
+        const n = Math.min(3, Math.ceil(snow[i] / 2));
+        for (let k = 0; k < n; k++) {
+          add({
+            kind: 'flake', loose: true, x: bx + (rnd() - 0.5) * 3, y: cap[i] - snow[i] * rnd(), vx: (bx - x) * 0.8 + vx * 0.05 + (rnd() - 0.5) * 16,
+            vy: 10 + rnd() * 30, size: 0.6 + rnd() * 0.9, phase: rnd() * TAU, wob: 3, life: 2.5 + rnd() * 1.5,
+          });
+        }
+        snow[i] = 0;
+      }
+    }
+    for (const p of parts) {
+      if (p.leaf && p.landed && Math.hypot(p.x - x, p.y - y) < (tap ? 45 : 22)) {
+        p.landed = false; p.landings = 9; p.vy = -18 - rnd() * 14; p.vx = (p.x - x) * 0.9 + vx * 0.05;
+        p.spin = (rnd() - 0.5) * 6;
+        p.life = Math.max(p.life, p.age + 5);
+      }
+    }
+  }
+
   function poke(style, x, y, kind, vx = 0, vy = 0) {
     // Un tocco è un gesto voluto: la grafica risponde anche con «riduci movimento».
     if (!canvas) return;
@@ -472,6 +677,7 @@
       lastMoveAt = now;
     }
     const speed = Math.min(900, Math.hypot(vx, vy));
+    pokeWeather(x, y, tap, vx);
     const ring = (r1, alpha = 0.7, color = colorB, width = 1.6) => add({ kind: 'ripple', x, y, r0: 2, r1, life: 0.9, width, alpha, color });
 
     if (style === 'liquid' || style === 'orb') {

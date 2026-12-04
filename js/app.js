@@ -690,6 +690,7 @@
     });
     renderGoal();
     renderResume();
+    renderPlan();
     return entry;
   }
 
@@ -752,6 +753,13 @@
       : 'Com’è andata la sessione?';
     reviewId = entry.id;
     reviewOutcome = null;
+    const item = F.plan.byTask(state, entry.task);
+    const nb = $('#planNext');
+    nb.hidden = !item;
+    if (item) {
+      const nx = F.plan.next(state, item);
+      nb.innerHTML = nx ? `✓ Fatta, passa a <b>«${esc(nx.text)}»</b>` : '✓ Fatta: era l’ultima di oggi';
+    }
     paintOutcome();
     el.note.value = '';
 
@@ -784,6 +792,7 @@
 
   function paintOutcome() {
     $$('.outcome').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.outcome === reviewOutcome)));
+    $('#planNext').classList.toggle('on', reviewOutcome === 'done');
   }
 
   /** Salva esito e nota (chiamata alla chiusura del dialog, in qualunque modo avvenga). */
@@ -798,6 +807,7 @@
     if (reviewOutcome === 'done') { el.intent.value = ''; state.intention = ''; }
     F.store.save(state);
     renderResume();
+    if (reviewOutcome === 'done' && entry) finishPlanItem(F.plan.byTask(state, entry.task), { quiet: true });
   }
 
   /** Dialog di conferma interno (al posto di window.confirm). Restituisce una Promise<boolean>. */
@@ -1049,6 +1059,153 @@
   }
 
   /* =====================================================================
+     La lista di oggi (plan.js)
+     ===================================================================== */
+
+  const planEl = { dialog: $('#planDialog'), list: $('#planList'), line: $('#planLine') };
+  const hhmm = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const hoursTxt = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+  const planKey = (t) => (t || '').trim().toLowerCase();
+
+  /** Pallini: pieni i focus fatti, vuoti quelli stimati che mancano. */
+  function planDots(done, est) {
+    let h = '';
+    for (let i = 0; i < Math.max(done, est); i++) h += `<i class="${i < done ? 'on' : ''}${i >= est ? ' over' : ''}"></i>`;
+    return h;
+  }
+
+  /** Cambia l'attività su cui ti concentri (e azzera l'obiettivo, che era per l'altra). */
+  function setTask(text) {
+    if (planKey(text) !== planKey(el.task.value)) { el.intent.value = ''; state.intention = ''; }
+    el.task.value = text;
+    state.task = text;
+    F.store.save(state);
+    renderProject();
+    renderPlan();
+  }
+
+  function renderPlan() {
+    const p = F.plan.get(state);
+    const open = p.items.filter((x) => !x.done);
+    const cur = F.plan.byTask(state, el.task.value);
+    const txt = $('#planLineText');
+    const dots = $('#planDots');
+    dots.innerHTML = '';
+    if (cur) {
+      const pos = p.items.filter((x) => x.done).length + open.indexOf(cur) + 1;
+      const done = F.plan.spent(state, cur);
+      txt.textContent = `Oggi ${pos} di ${p.items.length} · ${done} di ≈ ${Math.max(cur.est, done)} focus`;
+      dots.innerHTML = planDots(done, cur.est);
+    } else if (open.length) {
+      txt.textContent = `Oggi: ${open.length} da fare · prossima «${open[0].text}»`;
+    } else if (p.items.length) {
+      txt.textContent = 'Oggi: lista finita ✓';
+    } else {
+      txt.textContent = 'Oggi: scrivi cosa vuoi finire';
+    }
+    planEl.line.classList.toggle('empty', !open.length);
+    planEl.line.classList.toggle('cur', !!cur);
+    if (planEl.dialog.open) renderPlanList();
+  }
+
+  function renderPlanList() {
+    const p = F.plan.get(state);
+    const curKey = planKey(el.task.value);
+    planEl.list.innerHTML = p.items.map((x) => {
+      const done = F.plan.spent(state, x);
+      const meta = x.done
+        ? `fatta${done ? ` · ${done} focus` : ''}`
+        : `${done} di ≈ ${Math.max(x.est, done)} focus${x.auto ? ' · stima di Fokus' : ''}${x.carried ? ' · da ieri' : ''}`;
+      const cur = !x.done && curKey && planKey(x.text) === curKey;
+      return `<li data-id="${x.id}" class="${x.done ? 'done' : ''}${cur ? ' cur' : ''}">
+        <button type="button" class="pl-check" data-act="done" aria-pressed="${x.done}" title="${x.done ? 'Rimetti da fare' : 'Segna come fatta'}" aria-label="${x.done ? 'Rimetti da fare' : 'Segna come fatta'}">✓</button>
+        <button type="button" class="pl-text" data-act="work" ${x.done ? 'disabled' : ''} title="${cur ? 'Ci stai lavorando' : 'Lavora a questa adesso'}">${esc(x.text)}${cur ? ' <em>adesso</em>' : ''}<small><span class="plan-dots">${planDots(done, x.done ? done : x.est)}</span>${meta}</small></button>
+        ${x.done ? '' : '<span class="pl-est"><button type="button" data-act="less" aria-label="Un focus in meno" title="Un focus in meno">−</button><button type="button" data-act="more" aria-label="Un focus in più" title="Un focus in più">+</button></span>'}
+        <button type="button" class="pl-x" data-act="remove" aria-label="Elimina" title="Elimina">✕</button>
+      </li>`;
+    }).join('');
+
+    const open = p.items.filter((x) => !x.done);
+    const sum = $('#planSummary');
+    if (!p.items.length) {
+      sum.textContent = 'Scrivi le cose che vuoi chiudere oggi. Fokus stima quanti focus servono per ognuna e, quando ne finisci una, ti fa passare alla successiva con un tocco.';
+    } else if (!open.length) {
+      sum.textContent = `Tutto fatto: ${p.items.length} ${p.items.length === 1 ? 'attività chiusa' : 'attività chiuse'} oggi.`;
+    } else {
+      const d = durations();
+      const f = F.plan.finishAt(state, { focus: d.focus, short: d.short, long: d.long, rounds: d.rounds }, state.cycle);
+      sum.innerHTML = `<b>${open.length} da fare</b> · ≈ ${f.focus} focus, ${hoursTxt(f.minutes)} con le pause · finisci verso le <b>${hhmm(f.at)}</b>`;
+    }
+    $('#planForm').hidden = p.items.length >= F.plan.MAX;
+  }
+
+  function openPlan() {
+    renderPlanList();
+    if (!planEl.dialog.open) planEl.dialog.showModal();
+    if (!F.plan.get(state).items.length) setTimeout(() => $('#planInput').focus(), 50);
+  }
+
+  /** L'attività è finita: si segna e, se era quella in corso, si passa alla prossima. */
+  function finishPlanItem(item, { quiet = false } = {}) {
+    if (!item || item.done) return;
+    const wasCurrent = planKey(item.text) === planKey(el.task.value);
+    F.plan.setDone(state, item.id, true);
+    const nx = F.plan.next(state);
+    if (wasCurrent) setTask(nx ? nx.text : '');
+    else renderPlan();
+    if (!quiet || wasCurrent) {
+      toast(nx ? (wasCurrent ? `Fatta! Prossima: «${nx.text}».` : `«${item.text}» fatta.`) : 'Lista di oggi finita. Ottimo lavoro!');
+    }
+  }
+
+  function bindPlan() {
+    planEl.line.addEventListener('click', openPlan);
+    $('#planClose').addEventListener('click', () => planEl.dialog.close());
+    $('#planForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('#planInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const item = F.plan.add(state, text);
+      if (!item) { toast(`Al massimo ${F.plan.MAX} attività: meglio poche e chiare.`); return; }
+      input.value = '';
+      // la prima attività della lista diventa quella su cui lavori, se non ne avevi un'altra
+      if (!el.task.value.trim() && !(mode === 'focus' && timer.running)) setTask(item.text);
+      renderPlan();
+      renderPlanList();
+      input.focus();
+    });
+    planEl.list.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]');
+      const li = e.target.closest('li[data-id]');
+      if (!b || !li) return;
+      const item = F.plan.find(state, li.dataset.id);
+      if (!item) return;
+      switch (b.dataset.act) {
+        case 'done':
+          if (item.done) { F.plan.setDone(state, item.id, false); renderPlan(); } else finishPlanItem(item);
+          break;
+        case 'work':
+          F.plan.toTop(state, item.id);
+          setTask(item.text);
+          planEl.dialog.close();
+          toast(mode === 'focus' && timer.running ? `Questo focus ora conta per «${item.text}».` : `Su cosa ti concentri: «${item.text}».`);
+          break;
+        case 'less': F.plan.setEst(state, item.id, item.est - 1); renderPlan(); break;
+        case 'more': F.plan.setEst(state, item.id, item.est + 1); renderPlan(); break;
+        case 'remove': F.plan.remove(state, item.id); renderPlan(); break;
+        default:
+      }
+      renderPlanList();
+    });
+    $('#planNext').addEventListener('click', () => {
+      reviewOutcome = 'done';
+      paintOutcome();
+    });
+    document.addEventListener('fokus:history', renderPlan);
+  }
+
+  /* =====================================================================
      Taccuino delle distrazioni
      ===================================================================== */
 
@@ -1246,6 +1403,7 @@
     renderProject();
     renderResume();
     renderGoal();
+    renderPlan();
     renderTogether();
 
     if (state.together) {
@@ -1788,7 +1946,7 @@
       setMode(target);
     }));
 
-    el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); renderProject(); });
+    el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); renderProject(); renderPlan(); });
     el.project.addEventListener('click', toggleOnProject);
     el.checkin.addEventListener('close', answerCheckin);
     el.checkChip.addEventListener('click', checkNow);
@@ -1874,6 +2032,7 @@
         case 's': skip(); break;
         case 'z': setZen(!el.body.classList.contains('zen')); break;
         case 'd': e.preventDefault(); openDistract(); break;
+        case 'l': e.preventDefault(); openPlan(); break;
         case 'a': openAmbient(); break;
         case 'v': cycleDialStyle(); break;
         case 't': cycleTheme(); break;
@@ -1907,6 +2066,7 @@
       renderInbox();
       renderResume();
       renderProject();
+      renderPlan();
       paintAmbients();
     });
   }
@@ -1932,6 +2092,7 @@
   bindThemes();
   bindData();
   bindStats();
+  bindPlan();
   restore();
   bindFit();
   bindInstall();
