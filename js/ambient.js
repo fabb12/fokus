@@ -20,6 +20,7 @@
     whales: 0.65, library: 1.0, cafe: 0.3, laundry: 0.92, aquarium: 1.0,
     highway: 0.87, bus: 0.85, cruise: 0.84, engineroom: 0.73, bowls: 0.8,
     storm: 0.8, cicadas: 0.5, waves: 0.8, waterfall: 0.75, shower: 0.7,
+    leaves: 0.75, pebbles: 0.8, meadow: 0.6, sleet: 0.7,
   };
   const rand = Math.random;
   const cache = new Map(); // buffer già generati, per tipo
@@ -754,6 +755,43 @@
         chain(source('bubbles'), filter('highpass', 400), gain(0.4), out);
         break;
 
+      case 'leaves': { // Foglie secche e canne: fruscio acuto che va e viene con la brezza
+        const rustle = gain(0.5);
+        chain(source('white'), filter('highpass', 2500), filter('lowpass', 9000), rustle, out);
+        lfo(0.13, 0.3, rustle.gain);
+        const reeds = gain(0.3);
+        chain(source('pink'), filter('bandpass', 1400, 0.8), reeds, out);
+        lfo(0.07, 0.18, reeds.gain);
+        break;
+      }
+
+      case 'pebbles': { // Risacca sui ciottoli: l'onda e il rotolare dei sassi quando si ritira
+        const surf = gain(0.45);
+        chain(source('pink'), filter('lowpass', 1200), surf, out);
+        lfo(0.12, 0.35, surf.gain);
+        const stones = gain(0.5);
+        chain(source('drops'), filter('bandpass', 3000, 0.9), stones, out);
+        lfo(0.12, 0.45, stones.gain);
+        chain(source('brown'), filter('lowpass', 180), gain(0.35), out);
+        break;
+      }
+
+      case 'meadow': { // Ronzio leggero di insetti lontani
+        const hum = gain(3);
+        chain(source('white'), filter('bandpass', 240, 8), filter('bandpass', 240, 6), hum, out);
+        lfo(0.3, 1.2, hum.gain);
+        const far = gain(0.8);
+        chain(source('white'), filter('bandpass', 3800, 4), far, out);
+        lfo(0.08, 0.4, far.gain);
+        chain(source('pink'), filter('lowpass', 600), gain(0.5), out);
+        break;
+      }
+
+      case 'sleet': // Nevischio: ticchettio fine e soffice
+        chain(source('drops'), filter('highpass', 3000), filter('lowpass', 9000), gain(2.2), out);
+        chain(source('white'), filter('highpass', 4000), filter('lowpass', 10000), gain(0.5), out);
+        break;
+
       case 'shower':
         chain(source('white'), filter('highpass', 1200), filter('lowpass', 9000), gain(0.35), out);
         chain(source('drops'), filter('highpass', 1500), gain(0.7), out);
@@ -1107,6 +1145,10 @@
     cicadas: [['cicadas-1', 0.3, 14.5, 0.363], ['cicadas-2', 0.3, 14.7, 0.363], ['cicadas-3', 0.5, 12.5, 0.355]],
     waterfall: [['waterfall-1', 0.3, 14.7, 0.55], ['waterfall-2', 0.3, 14.7, 0.638], ['waterfall-3', 0.3, 14.2, 0.49]],
     shower: [['shower-1', 0.5, 12.4, 0.684], ['shower-2', 0.3, 12.4, 1.012], ['shower-3', 0.3, 12.8, 0.902]],
+    leaves: [['leaves-1', 0.3, 24.7, 1.622], ['leaves-2', 0.3, 24.7, 1.603], ['leaves-3', 0.3, 24.7, 1.622]],
+    pebbles: [['pebbles-1', 0.3, 24.7, 1.679], ['pebbles-2', 0.3, 24.7, 1.66], ['pebbles-3', 0.3, 24.7, 1.66]],
+    meadow: [['meadow-1', 0.3, 24.7, 1.66], ['meadow-2', 0.3, 24.7, 1.622], ['meadow-3', 0.3, 24.7, 1.66]],
+    sleet: [['sleet-1', 0.3, 24.7, 1.622], ['sleet-2', 0.3, 24.7, 1.622], ['sleet-3', 0.3, 24.7, 1.622]],
     waves: [['waves-1', 0.3, 14.0, 0.902], ['waves-2', 0.5, 13.8, 1.189], ['waves-3', 0.3, 14.5, 1.585]],
     water: [['water-1', 0.3, 14.7, 24.266], ['water-2', 0.3, 14.7, 19.275], ['water-3', 0.3, 14.7, 26.915]],
   };
@@ -1135,7 +1177,7 @@
   const SAMPLE_LEVEL = { fire: 0.75, underwater: 0.75, whales: 1.3, bowls: 1.4, cicadas: 0.7, waves: 0.9, shower: 0.85 };
   // Suoni a cui una piccola variazione di velocità (±3%) aggiunge varietà senza
   // che si senta: acqua, fuoco, pioggia. Motori e voci restano intonati.
-  const DRIFT = new Set(['rain', 'water', 'underwater', 'fire', 'carrain', 'aquarium', 'laundry', 'waves', 'waterfall', 'shower']);
+  const DRIFT = new Set(['rain', 'water', 'underwater', 'fire', 'carrain', 'aquarium', 'laundry', 'waves', 'waterfall', 'shower', 'leaves', 'pebbles', 'sleet']);
   const fileCache = new Map(); // `${file}@${sampleRate}` → Promise<AudioBuffer>
 
   function decode(c, data) {
