@@ -408,17 +408,12 @@
   <!-- ============ Dialog: controllo durante il focus ============ -->
   <dialog id="checkinDialog" class="confirm checkin" aria-labelledby="checkinTitle">
     <form method="dialog" class="dialog-body center">
-      <h2 id="checkinTitle">Sei sul tuo obiettivo?</h2>
+      <h2 id="checkinTitle">Sei concentrato?</h2>
       <div class="checkin-goal" id="checkinGoal"></div>
       <p id="checkinText"></p>
-      <label class="note checkin-note">
-        <span>In due parole: cosa stai facendo adesso?</span>
-        <input id="checkinNote" type="text" maxlength="100" autocomplete="off" placeholder="es. sto scrivendo il paragrafo 2">
-      </label>
-      <p class="hint small checkin-why" id="checkinWhy">Scrivilo per confermare: così il controllo è vero, non un clic automatico.</p>
       <div class="confirm-actions">
-        <button value="off" class="chip">Mi ero distratto</button>
-        <button value="ok" id="checkinOk" class="ctrl ctrl-main small" disabled>Sì, ci sono</button>
+        <button value="off" class="chip">No</button>
+        <button value="ok" id="checkinOk" class="ctrl ctrl-main small">Sì</button>
       </div>
       <p class="hint small" id="checkinLeft"></p>
     </form>

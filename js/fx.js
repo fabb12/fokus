@@ -463,7 +463,8 @@
   }
 
   function poke(style, x, y, kind, vx = 0, vy = 0) {
-    if (!canvas || reduce.matches) return;
+    // Un tocco è un gesto voluto: la grafica risponde anche con «riduci movimento».
+    if (!canvas) return;
     const tap = kind === 'tap';
     const now = performance.now();
     if (!tap) {                                   // il dito che scorre: non più di ~30 effetti al secondo

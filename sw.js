@@ -1,12 +1,12 @@
 /**
  * Fokus — service worker: rende l'app utilizzabile offline.
- * I file dell'app vengono serviti dalla cache e aggiornati in background
- * (stale-while-revalidate). I file audio non cambiano mai: si scaricano la
+ * I file dell'app arrivano prima dalla rete (così ogni aggiornamento si vede
+ * subito) e dalla cache solo se sei offline. I file audio non cambiano mai: si scaricano la
  * prima volta che servono e poi restano in cache (i suoni d'ambiente solo
  * quelli scelti, le campanelle subito). Le chiamate a GitHub non passano mai
  * dalla cache.
  */
-const CACHE = 'fokus-v18';
+const CACHE = 'fokus-v19';
 const AUDIO_CACHE = 'fokus-audio-v1'; // separata: sopravvive agli aggiornamenti dell'app
 const ASSETS = [
   './',
@@ -71,11 +71,14 @@ self.addEventListener('fetch', (e) => {
   }
 
   e.respondWith(caches.open(CACHE).then(async (cache) => {
-    const cached = await cache.match(req, { ignoreSearch: sameOrigin });
-    const fresh = fetch(req).then((res) => {
+    try {
+      const res = await fetch(req, sameOrigin ? { cache: 'no-cache' } : undefined);
       if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
       return res;
-    }).catch(() => cached);
-    return cached || fresh;
+    } catch (_) {
+      const cached = await cache.match(req, { ignoreSearch: sameOrigin });
+      if (cached) return cached;
+      throw _;
+    }
   }));
 });

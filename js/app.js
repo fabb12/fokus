@@ -829,7 +829,6 @@
   const CHECK_FIRST_MS = 2 * 60000; // mai nei primi minuti del focus…
   const CHECK_TAIL_MS = 2 * 60000;  // …né negli ultimi
   const CHECK_NEVER = Number.MAX_SAFE_INTEGER;
-  const CHECK_NOTE_MIN = 3;         // lettere minime per confermare «ci sono»
   let checkin = null;               // controllo in attesa di risposta: { at, tick, note, practice }
 
   const project = () => (S().mainProject || '').trim();
@@ -973,22 +972,18 @@
   function showCheckin({ practice = false } = {}) {
     const what = checkinSubject();
     const goal = el.intent.value.trim();
-    const text = what ? `Stai lavorando a ${what}?` : 'Stai lavorando a quello che avevi deciso?';
-    $('#checkinTitle').textContent = practice ? 'Prova: così arriva un controllo' : (goal ? 'Sei sul tuo obiettivo?' : 'Sei ancora sul pezzo?');
-    $('#checkinGoal').hidden = !goal;
-    $('#checkinGoal').innerHTML = goal ? `<small>Obiettivo</small>◎ ${esc(goal)}` : '';
-    $('#checkinText').textContent = goal ? `${what ? `Stai lavorando a ${what}` : 'Stai lavorando'} per arrivarci?` : text;
-    const note = $('#checkinNote');
-    note.value = '';
-    $('#checkinOk').disabled = true;
-    $('#checkinWhy').textContent = 'Scrivilo per confermare: così il controllo è vero, non un clic automatico.';
+    const text = 'Sei concentrato?';
+    $('#checkinTitle').textContent = practice ? 'Prova: sei concentrato?' : 'Sei concentrato?';
+    $('#checkinGoal').hidden = !(goal || what);
+    $('#checkinGoal').innerHTML = goal ? `<small>Obiettivo</small>◎ ${esc(goal)}` : what ? `<small>Attività</small>${esc(what)}` : '';
+    $('#checkinText').hidden = true;
     el.checkin.returnValue = '';
     checkin = { at: Date.now(), tick: null, note: null, practice, text: '' };
     renderCheckChip();
     F.sound.play('start', S());
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        const n = new Notification('Sei ancora sul pezzo?', {
+        const n = new Notification('Sei concentrato?', {
           body: `${text} Torna su Fokus per rispondere.`, icon: 'assets/icon.svg', tag: 'fokus-checkin', requireInteraction: true,
         });
         n.onclick = () => { window.focus(); n.close(); };
@@ -996,7 +991,7 @@
       } catch (_) { /* es. mobile: resta il dialog */ }
     }
     if (!el.checkin.open) el.checkin.showModal();
-    setTimeout(() => note.focus(), 50);
+    setTimeout(() => $('#checkinOk').focus(), 50);
     lastSecond = -1;
     countCheckin();
     checkin.tick = setInterval(countCheckin, 1000);
@@ -1024,22 +1019,8 @@
     renderCheckChip();
   }
 
-  /** «Sì, ci sono» si sblocca solo scrivendo cosa si sta facendo. */
-  function checkinTyping() {
-    const ok = $('#checkinNote').value.trim().length >= CHECK_NOTE_MIN;
-    $('#checkinOk').disabled = !ok;
-  }
-
-  function checkinKey(e) {
-    if (e.key !== 'Enter') return;
-    e.preventDefault(); // altrimenti il form invierebbe il primo pulsante, «Mi ero distratto»
-    if (!$('#checkinOk').disabled) el.checkin.close('ok');
-    else $('#checkinWhy').textContent = `Scrivi almeno ${CHECK_NOTE_MIN} lettere su cosa stai facendo, oppure scegli «Mi ero distratto».`;
-  }
-
   function answerCheckin() {
     const v = el.checkin.returnValue;
-    const said = $('#checkinNote').value.trim().slice(0, 100);
     const practice = checkin && checkin.practice;
     if (!checkin || v === 'drop') { clearCheckin(); return; }
     clearCheckin();
@@ -1056,7 +1037,7 @@
       else if (v === 'off') c.off += 1;
       else c.missed += 1;
       const log = c.log || (c.log = []);
-      if (log.length < 30) log.push({ m: Math.round(timer.elapsed / 60000), a: v === 'ok' || v === 'off' ? v : 'missed', ...(said && v !== 'missed' ? { t: said } : {}) });
+      if (log.length < 30) log.push({ m: Math.round(timer.elapsed / 60000), a: v === 'ok' || v === 'off' ? v : 'missed' });
       planCheckin(timer.elapsed);
       F.store.save(state);
     }
@@ -1810,8 +1791,6 @@
     el.task.addEventListener('input', () => { state.task = el.task.value; F.store.save(state); renderProject(); });
     el.project.addEventListener('click', toggleOnProject);
     el.checkin.addEventListener('close', answerCheckin);
-    $('#checkinNote').addEventListener('input', checkinTyping);
-    $('#checkinNote').addEventListener('keydown', checkinKey);
     el.checkChip.addEventListener('click', checkNow);
     $('#checkinTry').addEventListener('click', () => { if (!checkin) showCheckin({ practice: true }); });
     el.intent.addEventListener('input', () => { state.intention = el.intent.value; F.store.save(state); });
@@ -1961,6 +1940,15 @@
 
   // Funziona anche offline, una volta aperta la prima volta (solo via http/https).
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    // Quando arriva una versione nuova, la pagina si ricarica una volta da sola
+    // (solo se il timer non sta andando: lo stato comunque viene ripristinato).
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || timer.running) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
 })(window.Fokus);

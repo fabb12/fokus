@@ -974,7 +974,8 @@ void main() {
     }
     if (!want || lost || document.hidden) return;
 
-    const still = reduce.matches;
+    // con «riduci movimento» la scena resta ferma, tranne per qualche secondo dopo un tocco
+    const still = reduce.matches && performance.now() - (st.pokeAt || -1e9) > 6000;
     const dragging = document.body.classList.contains('dragging-dial');
     if (!still) time += dt;
     st.run += ((st.running ? 1 : 0) - st.run) * Math.min(1, dt * 3);
@@ -1085,7 +1086,9 @@ void main() {
    * Clessidra: un tocco la fa girare su se stessa, dal lato in cui la spingi.
    */
   function poke(style, x, y, kind, vx = 0, vy = 0) {
-    if (!supported || style !== st.style || !SRC[style] || reduce.matches) return;
+    // Un tocco è un gesto voluto: la scena risponde anche con «riduci movimento».
+    if (!supported || style !== st.style || !SRC[style]) return;
+    st.pokeAt = performance.now();
     const ux = (x - 170) / 170, uy = (170 - y) / 170;
     if (style === 'hourglass') {
       if (kind === 'tap') st.spin += ux >= 0 ? -2.4 : 2.4;
