@@ -333,10 +333,30 @@ float bubble(vec2 uv, vec2 c, float r) {
 }
 `;
 
+  /* ---------------- Onde della superficie (comune a Liquido e Ampolla) ----------------
+   * Le altezze del pelo del liquido calcolate in JS (vedi «Onde al tocco» più sotto),
+   * una colonna per texel; ogni altezza è in due byte (r alto, g basso) per non avere scalini,
+   * quindi l'interpolazione tra due colonne si fa qui, a mano. */
+  const WAVE_N = 96;
+  const WAVE = `
+uniform sampler2D uWave;
+uniform vec2 uWv;   // x = semilarghezza del pelo del liquido, y = 1 se ci sono onde
+float waveAt(float i) {
+  vec4 c = texture2D(uWave, vec2((i + 0.5) / ${WAVE_N}.0, 0.5));
+  return ((c.r * 65280.0 + c.g * 255.0) / 65535.0 - 0.5) * 0.6;
+}
+float waveH(float x) {
+  if (uWv.y < 0.5) return 0.0;
+  float s = clamp((x / uWv.x * 0.5 + 0.5) * ${WAVE_N - 1}.0, 0.0, ${WAVE_N - 1}.0);
+  float i = floor(s);
+  return mix(waveAt(i), waveAt(min(i + 1.0, ${WAVE_N - 1}.0)), s - i);
+}
+`;
+
   /* ---------------- Liquido (con l'ora immersa) ---------------- */
   // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento,
   //     w = inclinazione del pelo del liquido (il telefono inclinato, vedi tilt.js)
-  const LIQUID = TEXT + `
+  const LIQUID = TEXT + WAVE + `
 const float R = 0.859;
 
 // Il pelo del liquido senza onde: una retta che resta orizzontale per la gravità vera.
@@ -356,7 +376,7 @@ float surfY(float x) {
     vec4 T = uT[i];
     w += 0.045 * exp(-max(base - T.y, 0.0) * 2.5) * rippleH(abs(x - T.x), T);   // un tocco in profondità smuove meno la superficie
   }
-  return base + w + 0.075 * m + 0.04 * ms;
+  return base + w + waveH(x) + 0.075 * m + 0.04 * ms;
 }
 
 void main() {
@@ -460,7 +480,7 @@ void main() {
   /* ---------------- Ampolla ---------------- */
   // uX: x = livello del liquido, y = ondeggiamento, z = tempo dall'ondeggiamento, w = inclinazione
   // L'ora sta su un piano che passa per il centro della sfera, rivolto verso chi guarda.
-  const ORB = TEXT + `
+  const ORB = TEXT + WAVE + `
 const float RO = 0.8, RI = 0.755;
 vec3 gRo, gFw, gRt, gUp;
 const float gK = 0.172;
@@ -471,6 +491,7 @@ float surfH(vec2 xz) {
   float h = 0.007 * sin(xz.x * 9.0 + t * 1.7) + 0.005 * sin(xz.y * 11.0 - t * 1.3) + 0.003 * sin((xz.x + xz.y) * 19.0 + t * 2.6);
   h += uX.y * 0.14 * xz.x * cos(uX.z * 5.0) + uX.y * 0.05 * sin(xz.y * 4.0 + uX.z * 7.0);
   for (int i = 0; i < 4; i++) h += 0.03 * rippleH(length(xz - vec2(uT[i].x * 1.05, 0.0)), uT[i]);   // cerchi dei tocchi
+  h += waveH(xz.x);                                             // le onde mosse dal dito
   float base = (uX.x + xz.x * sin(uX.w)) / cos(uX.w);          // inclinato con il telefono
   vec3 sp = vec3(xz.x, base, xz.y);
   float dz = dot(sp, gFw);
@@ -674,6 +695,100 @@ void main() {
   const st = { style: '', frac: 1, shown: 1, running: false, run: 0, slosh: 0, sloshT: 0, sloshDir: 1, lastFrac: null, rot: 0, spin: 0, touches: [], lastMove: 0 };
   const touchBuf = new Float32Array(16);
 
+  /* ---------------- Onde al tocco ----------------
+   * Il pelo del liquido (Liquido e Ampolla) è una fila di colonne che si spingono a vicenda
+   * (equazione delle onde con un po' di attrito): un tocco lo fa affossare e partono due onde
+   * che rimbalzano sulle pareti; un dito che scorre nel liquido lo spinge davanti a sé e,
+   * se sale o scende vicino alla superficie, se la tira dietro. Il volume resta lo stesso.
+   * Unità del quadrante: 1 = raggio, y verso l'alto.
+   */
+  const wave = {
+    h: new Float32Array(WAVE_N), v: new Float32Array(WAVE_N), bytes: new Uint8Array(WAVE_N * 4),
+    half: 0.86, on: false, changed: true, tex: null, moveAt: 0,
+  };
+  const WAVE_SIGMA = 0.085;           // larghezza dell'impronta del dito
+  const WAVE_MAX = 0.36;
+
+  // Semilarghezza del pelo del liquido: le onde rimbalzano sulle pareti del vetro.
+  function waveHalf(style) {
+    if (style === 'orb') { const l = orbLevel(st.shown); return Math.max(0.2, Math.sqrt(Math.max(0, ORB_RI * ORB_RI - l * l))); }
+    const l = -0.859 + st.shown * 1.718;
+    return Math.max(0.2, Math.sqrt(Math.max(0, 0.859 * 0.859 - l * l)));
+  }
+  const waveX = (i) => -wave.half + i * (2 * wave.half / (WAVE_N - 1));
+
+  /** Altezza delle onde nel punto x (unità del quadrante). */
+  function waveAt(x) {
+    if (!wave.on) return 0;
+    const s = Math.min(WAVE_N - 1, Math.max(0, (x / wave.half * 0.5 + 0.5) * (WAVE_N - 1)));
+    const i = Math.floor(s), j = Math.min(WAVE_N - 1, i + 1);
+    return wave.h[i] + (wave.h[j] - wave.h[i]) * (s - i);
+  }
+
+  // Sposta il pelo attorno a x; f(dx, g) dice di quanto, g = campana del dito.
+  function waveKick(x, f) {
+    wave.half = waveHalf(st.style);
+    for (let i = 0; i < WAVE_N; i++) {
+      const dx = waveX(i) - x;
+      const g = Math.exp(-(dx * dx) / (2 * WAVE_SIGMA * WAVE_SIGMA));
+      if (g < 1e-3) continue;
+      wave.h[i] = Math.max(-WAVE_MAX, Math.min(WAVE_MAX, wave.h[i] + f(dx, g)));
+    }
+    wave.on = true;
+  }
+
+  function waveStep(dt) {
+    const n = WAVE_N, h = wave.h, v = wave.v;
+    wave.half += (waveHalf(st.style) - wave.half) * Math.min(1, dt * 4);
+    const dx = 2 * wave.half / (n - 1);
+    const c = 0.95 * Math.sqrt(wave.half / 0.86);       // un pelo stretto (ampolla quasi vuota) oscilla più in fretta
+    const steps = Math.min(40, Math.ceil(dt / Math.min(1 / 240, 0.45 * dx / c)));
+    const h2 = dt / steps;
+    const k = c * c / (dx * dx);
+    let energy = 0;
+    for (let s = 0; s < steps; s++) {
+      for (let i = 0; i < n; i++) {
+        const l = h[i > 0 ? i - 1 : 0], r = h[i < n - 1 ? i + 1 : n - 1];   // pareti che riflettono
+        v[i] += (k * (l + r - 2 * h[i]) - 0.8 * v[i]) * h2;
+      }
+      // un filo di viscosità arrotonda i fronti, come un'onda vera
+      let prev = v[0];
+      for (let i = 1; i < n - 1; i++) { const cur = v[i]; v[i] += 0.035 * (prev + v[i + 1] - 2 * cur); prev = cur; }
+      let mean = 0;
+      for (let i = 0; i < n; i++) { h[i] += v[i] * h2; mean += h[i]; }
+      mean /= n;                                          // il volume non cambia
+      for (let i = 0; i < n; i++) h[i] = Math.max(-WAVE_MAX, Math.min(WAVE_MAX, h[i] - mean));
+    }
+    for (let i = 0; i < n; i++) energy = Math.max(energy, Math.abs(h[i]), Math.abs(v[i]) * 0.1);
+    if (energy < 4e-4) { h.fill(0); v.fill(0); wave.on = false; }
+    wave.changed = true;
+  }
+
+  function waveUpload(u) {
+    gl.activeTexture(gl.TEXTURE1);
+    if (!wave.tex) {
+      wave.tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, wave.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      wave.changed = true;
+    } else gl.bindTexture(gl.TEXTURE_2D, wave.tex);
+    if (wave.changed) {
+      const b = wave.bytes;
+      for (let i = 0; i < WAVE_N; i++) {
+        const q16 = Math.round(Math.max(0, Math.min(1, wave.h[i] / 0.6 + 0.5)) * 65535);
+        b[i * 4] = q16 >> 8; b[i * 4 + 1] = q16 & 255; b[i * 4 + 2] = 0; b[i * 4 + 3] = 255;
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, WAVE_N, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      wave.changed = false;
+    }
+    gl.uniform1i(u.uWave, 1);
+    gl.uniform2f(u.uWv, wave.half, wave.on ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   const probe = document.createElement('canvas').getContext('2d');
   function parseColor(str, out) {
     if (!str || !probe) return;
@@ -708,7 +823,7 @@ void main() {
     }
     if (p) {
       p.u = {};
-      ['uRes', 'uTime', 'uFrac', 'uRun', 'uFinal', 'uA', 'uB', 'uX', 'uText'].forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
+      ['uRes', 'uTime', 'uFrac', 'uRun', 'uFinal', 'uA', 'uB', 'uX', 'uText', 'uWave', 'uWv'].forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
       p.u.uT = gl.getUniformLocation(p, 'uT[0]');
     }
     progs[id] = p;
@@ -718,6 +833,7 @@ void main() {
   function setup() {
     progs = {};
     tex = null;
+    wave.tex = null;
     texVersion = -2;
     buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -766,6 +882,10 @@ void main() {
       if (!supported || reduce.matches || !SRC[st.style]) return;
       if (st.style === 'hourglass') { st.spin = Math.max(-7, Math.min(7, st.spin - ax * k * 4)); dirty = true; return; }
       // uno scossone: il liquido resta indietro e sciaborda dalla parte opposta
+      const side = ax >= 0 ? -1 : 1;
+      wave.half = waveHalf(st.style);
+      for (let i = 0; i < WAVE_N; i++) wave.v[i] += side * Math.min(1, k) * 0.9 * (waveX(i) / wave.half);
+      wave.on = true;
       if (st.slosh < 0.05) { st.sloshT = 0; st.sloshDir = ax >= 0 ? -1 : 1; }
       st.kick = Math.min(1, (st.kick || 0) + k * (st.style === 'orb' ? 0.9 : 0.5));
       dirty = true;
@@ -802,6 +922,7 @@ void main() {
     gl.uniform3fv(u.uA, colA);
     gl.uniform3fv(u.uB, colB);
     gl.uniform4fv(u.uX, uniforms(st.style));
+    if (u.uWave) waveUpload(u);
     if (u.uT) {
       touchBuf.fill(0);
       st.touches.forEach((tc, i) => { touchBuf.set([tc.x, tc.y, tc.t, tc.w], i * 4); });
@@ -864,6 +985,10 @@ void main() {
     st.slosh *= Math.exp(-dt * 1.1);
     st.sloshT += dt;
     if ((want === 'liquid' || want === 'orb') && Math.abs(tiltLevel() - lastTilt) > 4e-4) { lastTilt = tiltLevel(); dirty = true; }
+    if ((want === 'liquid' || want === 'orb') && wave.on) {
+      if (still) { wave.h.fill(0); wave.v.fill(0); wave.on = false; wave.changed = true; } else waveStep(dt);
+      dirty = true;
+    }
     if (st.kick > 0) {                                // la spinta del dito arriva in un attimo, non di colpo
       const k = Math.min(st.kick, dt * 4);
       st.slosh = Math.min(1, st.slosh + k);
@@ -918,13 +1043,40 @@ void main() {
   }
 
   function update(style, frac, elapsed) {
-    if (style !== st.style) { st.shown = frac; st.lastFrac = null; dirty = true; }
+    if (style !== st.style) { st.shown = frac; st.lastFrac = null; dirty = true; wave.h.fill(0); wave.v.fill(0); wave.on = false; wave.changed = true; }
     st.style = style;
     if ((style === 'orb' || style === 'liquid') && st.lastFrac !== null && Math.abs(frac - st.lastFrac) > 0.02) { st.slosh = Math.min(1, st.slosh + 0.8); st.sloshT = 0; }
     st.lastFrac = frac;
     if (frac !== st.frac) dirty = true;
     st.frac = frac;
     st.running = document.body.classList.contains('running');
+  }
+
+  // Il dito nel liquido muove il pelo (vedi «Onde al tocco»). vx, vy in raggi al secondo, y verso l'alto.
+  function pokeWave(style, x, y, kind, vx, vy, now) {
+    const sx = style === 'orb' ? x * 1.05 : x;
+    const lvl = style === 'orb' ? orbLevel(st.shown) : -0.859 + st.shown * 1.718;
+    const rim = style === 'orb' ? 0.8 : 0.859;
+    if (Math.hypot(x, y) > rim + 0.03) return;
+    const top = lvl + waveAt(sx);
+    const below = top - y;                              // > 0: il dito è nel liquido
+    const gain = style === 'orb' ? 0.55 : 1;
+    if (kind === 'tap') {
+      // il dito affonda: il pelo si abbassa sopra il punto e partono due onde
+      const k = below >= 0 ? Math.max(0.6, Math.exp(-below * 1.5)) : Math.exp(-(-below) * 8);
+      if (k < 0.05) return;
+      waveKick(sx, (dx, g) => -0.6 * gain * k * g);
+      wave.moveAt = now;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.008, (now - (wave.moveAt || 0)) / 1000));
+    wave.moveAt = now;
+    const k = below >= 0 ? Math.max(0.45, Math.exp(-below * 1.5)) : Math.exp(-(-below) * 8);
+    if (k < 0.05) return;
+    const near = below >= 0 ? Math.exp(-below * 4) : k;  // vicino alla superficie la si tira su e giù
+    const cx = Math.max(-3, Math.min(3, vx)), cy = Math.max(-3, Math.min(3, vy));
+    // davanti al dito il liquido si accumula, dietro si svuota; in su/giù lo trascina con sé
+    waveKick(sx, (dx, g) => gain * dt * g * (5 * k * cx * dx / WAVE_SIGMA + 4.5 * near * cy));
   }
 
   /**
@@ -942,6 +1094,7 @@ void main() {
       return;
     }
     const now = performance.now();
+    pokeWave(style, ux, uy, kind, vx / 170, -vy / 170, now);
     if (kind === 'move') {
       if (now - st.lastMove < 90) return;
       st.lastMove = now;
@@ -959,5 +1112,9 @@ void main() {
     dirty = true;
   }
 
-  F.gl = { supported, init, update, poke, has: (id) => supported && id in SRC, onfail: null };
+  F.gl = {
+    supported, init, update, poke, has: (id) => supported && id in SRC, onfail: null,
+    /** Spostamento delle onde nel punto x del viewBox (px, verso l'alto), per le particelle di fx.js. */
+    waveAt: (style, x) => (style === st.style && shownStyle === style ? waveAt((x - 170) / 170) * 170 : 0),
+  };
 })(window.Fokus);

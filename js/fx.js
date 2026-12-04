@@ -39,7 +39,8 @@
   function surfaceAt(style, x) {
     const a = tiltLevel();
     const mid = style === 'orb' ? C + (112 - st.frac * 226) / Math.cos(a) : C + (146 - st.frac * 292) / Math.cos(a);
-    return mid - Math.tan(a) * (x - C);
+    const w = style === 'liquid' && F.gl && F.gl.waveAt ? F.gl.waveAt(style, x) : 0;   // le onde mosse dal dito
+    return mid - Math.tan(a) * (x - C) - w;
   }
   let textOn = false;
   const glyphAt = (x, y) => F.glyphs.sample((x + PAD) / SPAN, (y + PAD) / SPAN);
