@@ -341,7 +341,7 @@
   }
 
   function poke(style, x, y, kind, vx = 0, vy = 0) {
-    if (!motion()) return;
+    // Un tocco è un gesto voluto: si risponde anche con «riduci movimento».
     const ang = angleOf(x, y);
     const dist = Math.hypot(x - C, y - C);
 
